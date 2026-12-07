@@ -14,15 +14,43 @@ const hexColorSchema = z
   .string()
   .regex(/^#[0-9A-Fa-f]{6}$/, "Must be a valid 6-digit hex color");
 
+function isSafeAssetUrl(value: string): boolean {
+  // Reject whitespace, quotes, angle brackets, backslashes, and parens so CSS url(...) / HTML attributes stay safe
+  if (/[\s"'<>\\()]/.test(value)) {
+    return false;
+  }
+  // Allow same-origin asset paths such as /api/assets/<orgId>/<file>, but reject protocol-relative // urls
+  if (value.startsWith("/")) {
+    return !value.startsWith("//");
+  }
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+const nullableAssetUrlSchema = z
+  .union([z.string(), z.null()])
+  .transform((val) => {
+    if (val === null) return null;
+    const trimmed = val.trim();
+    return trimmed === "" ? null : trimmed;
+  })
+  .refine((val) => val === null || isSafeAssetUrl(val), {
+    message: "Invalid asset URL",
+  });
+
 export const cardDesignConfigSchema = z.object({
   businessName: z.string().trim().min(1, "Business name is required").max(80),
-  logoUrl: z.string().trim().url().nullable().or(z.literal("").transform(() => null)),
+  logoUrl: nullableAssetUrlSchema,
   cardTitle: z.string().trim().min(1, "Card title is required").max(60),
   backgroundColor: hexColorSchema,
   gradientEnabled: z.boolean().default(true),
   gradientColor: hexColorSchema,
   gradientDirection: z.enum(GRADIENT_DIRECTIONS).default("to_br"),
-  backgroundImageUrl: z.string().trim().url().nullable().or(z.literal("").transform(() => null)),
+  backgroundImageUrl: nullableAssetUrlSchema,
   backgroundOverlayOpacity: z.number().min(0).max(0.85).default(0.25),
   primaryTextColor: hexColorSchema,
   secondaryTextColor: hexColorSchema,
@@ -61,7 +89,7 @@ export const businessIdentitySchema = z.object({
   address: z.string().trim().max(240).optional().default(""),
   phone: z.string().trim().max(32).optional().default(""),
   preferredLanguage: z.enum(["en", "ar"]).default("en"),
-  logoUrl: z.string().trim().url().nullable().optional().default(null),
+  logoUrl: nullableAssetUrlSchema.optional().default(null),
   logoStoragePath: z.string().trim().max(300).nullable().optional().default(null),
 });
 

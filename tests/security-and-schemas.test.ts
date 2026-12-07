@@ -12,6 +12,7 @@ import {
 import { buildCsvDocument, escapeCsvCell } from "@/lib/security/csv";
 import {
   buildHumanReadableOfferSummary,
+  businessIdentitySchema,
   cardDesignConfigSchema,
   loyaltyOfferConfigSchema,
 } from "@/lib/loyalty/schemas";
@@ -91,6 +92,71 @@ describe("System card templates, schemas, and future Wallet adapters", () => {
     for (const tpl of SYSTEM_CARD_TEMPLATES) {
       expect(cardDesignConfigSchema.safeParse(tpl.defaultDesignConfig).success).toBe(true);
       expect(loyaltyOfferConfigSchema.safeParse(tpl.defaultOfferConfig).success).toBe(true);
+    }
+  });
+
+  it("accepts internal /api/assets URLs and safe https URLs while rejecting unsafe URLs", () => {
+    const baseDesign = SYSTEM_CARD_TEMPLATES[0].defaultDesignConfig;
+    const relativeAsset = "/api/assets/pending-550e8400-e29b-41d4-a716-446655440000/logo-1733597000000-abcdef123456.png";
+    const relativeBg = "/api/assets/550e8400-e29b-41d4-a716-446655440000/bg-1733597000000-abcdef123456.webp";
+
+    const parsedDesign = cardDesignConfigSchema.safeParse({
+      ...baseDesign,
+      logoUrl: relativeAsset,
+      backgroundImageUrl: relativeBg,
+    });
+    expect(parsedDesign.success).toBe(true);
+    if (parsedDesign.success) {
+      expect(parsedDesign.data.logoUrl).toBe(relativeAsset);
+      expect(parsedDesign.data.backgroundImageUrl).toBe(relativeBg);
+    }
+
+    const blankDesign = cardDesignConfigSchema.safeParse({
+      ...baseDesign,
+      logoUrl: "   ",
+      backgroundImageUrl: "",
+    });
+    expect(blankDesign.success).toBe(true);
+    if (blankDesign.success) {
+      expect(blankDesign.data.logoUrl).toBeNull();
+      expect(blankDesign.data.backgroundImageUrl).toBeNull();
+    }
+
+    for (const badUrl of [
+      "//evil.example/logo.png",
+      "javascript:alert(1)",
+      "not-a-url",
+      "https://example.com/logo.png)",
+    ]) {
+      expect(
+        cardDesignConfigSchema.safeParse({ ...baseDesign, logoUrl: badUrl }).success,
+      ).toBe(false);
+      expect(
+        businessIdentitySchema.safeParse({
+          name: "Mood Coffee",
+          category: "coffee_shop",
+          logoUrl: badUrl,
+        }).success,
+      ).toBe(false);
+    }
+
+    const parsedBiz = businessIdentitySchema.safeParse({
+      name: "Mood Coffee",
+      category: "coffee_shop",
+      logoUrl: relativeAsset,
+    });
+    expect(parsedBiz.success).toBe(true);
+    if (parsedBiz.success) {
+      expect(parsedBiz.data.logoUrl).toBe(relativeAsset);
+    }
+
+    const parsedBizDefault = businessIdentitySchema.safeParse({
+      name: "Mood Coffee",
+      category: "coffee_shop",
+    });
+    expect(parsedBizDefault.success).toBe(true);
+    if (parsedBizDefault.success) {
+      expect(parsedBizDefault.data.logoUrl).toBeNull();
     }
   });
 
