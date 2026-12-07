@@ -81,6 +81,7 @@ export const loyaltyOfferConfigSchema = z.object({
     .union([z.coerce.number().int().min(1).max(3650), z.null(), z.literal("")])
     .transform((val) => (val === "" || val === null ? null : Number(val))),
   welcomeStamp: z.boolean().default(false),
+  visitCooldownMinutes: z.coerce.number().int().min(0).max(43200).default(0),
 });
 
 export const businessIdentitySchema = z.object({
@@ -95,18 +96,126 @@ export const businessIdentitySchema = z.object({
 
 export const customerEnrollmentSchema = z.object({
   slug: z.string().trim().min(2).max(120),
-  firstName: z.string().trim().min(1, "First name is required").max(80),
+  firstName: z.string().trim().min(1, "الاسم الأول مطلوب").max(80),
   lastName: z.string().trim().max(80).optional().default(""),
-  phone: z.string().trim().min(6, "Valid phone number is required").max(32),
+  phone: z.string().trim().min(6, "يرجى إدخال رقم موبايل صحيح").max(32),
+  recoveryPin: z
+    .string()
+    .trim()
+    .regex(/^\d{4,6}$/, "الرمز السري للاسترجاع يجب أن يكون من ٤ إلى ٦ أرقام")
+    .optional()
+    .or(z.literal("").transform(() => undefined)),
   privacyConsent: z.literal(true, {
-    error: "Privacy consent is required to join",
+    error: "الموافقة على حفظ البيانات مطلوبة لإصدار بطاقتك",
   }),
   marketingConsent: z.boolean().optional().default(false),
 });
 
+export const customerRecoverySchema = z
+  .object({
+    slug: z.string().trim().min(2).max(120),
+    phone: z.string().trim().min(6, "يرجى إدخال رقم موبايل صحيح").max(32),
+    pin: z
+      .string()
+      .trim()
+      .regex(/^\d{4,6}$/, "الرمز السري يجب أن يكون من ٤ إلى ٦ أرقام")
+      .optional()
+      .or(z.literal("").transform(() => undefined)),
+    recoveryCode: z
+      .string()
+      .trim()
+      .min(6, "رمز الاسترجاع غير صالح")
+      .max(32)
+      .optional()
+      .or(z.literal("").transform(() => undefined)),
+  })
+  .refine((v) => Boolean(v.pin || v.recoveryCode), {
+    message: "أدخل الرمز السري (PIN) أو رمز الاسترجاع من الكاشير",
+  });
+
+export const cardSecurityActionSchema = z.discriminatedUnion("action", [
+  z.object({
+    token: z.string().trim().min(16).max(200),
+    action: z.literal("set_pin"),
+    pin: z.string().trim().regex(/^\d{4,6}$/, "الرمز السري يجب أن يكون من ٤ إلى ٦ أرقام"),
+  }),
+  z.object({
+    token: z.string().trim().min(16).max(200),
+    action: z.literal("generate_backup_code"),
+  }),
+  z.object({
+    token: z.string().trim().min(16).max(200),
+    action: z.literal("rotate_link"),
+  }),
+]);
+
 export const staffInviteSchema = z.object({
   email: z.string().trim().email("Enter a valid email address").max(160),
   branchId: z.string().uuid().optional().nullable(),
+});
+
+export const merchantApplicationSchema = z.object({
+  planCode: z.string().trim().regex(/^[a-z0-9_]{2,40}$/).default("starter"),
+  ownerName: z.string().trim().min(2, "Owner name is required").max(120),
+  businessName: z.string().trim().min(2, "Business name is required").max(120),
+  businessCategory: z.enum(BUSINESS_CATEGORIES),
+  email: z.string().trim().email("Enter a valid business email").max(160),
+  phone: z.string().trim().min(6, "Enter a valid phone number").max(32),
+});
+
+export const paymentRequestSchema = z.object({
+  purpose: z.enum(["INITIAL_SUBSCRIPTION", "RENEWAL", "PLAN_CHANGE"]),
+  applicationId: z.string().uuid().optional().nullable(),
+  planCode: z.string().trim().regex(/^[a-z0-9_]{2,40}$/).default("starter"),
+  senderName: z.string().trim().min(2, "Sender name is required").max(120),
+  transactionReference: z
+    .string()
+    .trim()
+    .min(3, "InstaPay reference number is required")
+    .max(120),
+  transferDate: z
+    .string()
+    .trim()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD format for transfer date"),
+});
+
+export const adminPaymentReviewSchema = z
+  .object({
+    paymentRequestId: z.string().uuid(),
+    decision: z.enum(["APPROVE", "REJECT", "REQUEST_CORRECTION"]),
+    reason: z.string().trim().max(500).optional().default(""),
+  })
+  .refine(
+    (v) => v.decision === "APPROVE" || v.reason.trim().length >= 3,
+    { message: "A clear reason is required when rejecting or requesting correction." },
+  );
+
+export const adminPlanUpsertSchema = z.object({
+  code: z.string().trim().regex(/^[a-z0-9_]{2,40}$/),
+  name: z.string().trim().min(2).max(80),
+  nameAr: z.string().trim().min(2).max(80),
+  priceEgp: z.coerce.number().min(0).max(1000000),
+  billingPeriodMonths: z.coerce.number().int().min(1).max(36),
+  maxLoyaltyPrograms: z.coerce.number().int().min(1).max(100),
+  maxBranches: z.coerce.number().int().min(1).max(100),
+  isActive: z.boolean().default(true),
+  isPublic: z.boolean().default(true),
+});
+
+export const instapayConfigSchema = z.object({
+  instapay_handle: z.string().trim().min(3, "InstaPay address (IPA) is required").max(120),
+  recipient_name: z.string().trim().min(2, "Recipient name is required").max(120),
+  wallet_phone: z.string().trim().max(40).optional().default(""),
+  bank_name: z.string().trim().max(80).optional().default("InstaPay Egypt"),
+  instructions_en: z.string().trim().max(1000).optional().default(""),
+  instructions_ar: z.string().trim().max(1000).optional().default(""),
+});
+
+export const merchantInviteCompleteSchema = z.object({
+  token: z.string().trim().min(16).max(200),
+  fullName: z.string().trim().min(2).max(120).optional().default(""),
+  password: z.string().min(8, "Password must be at least 8 characters").max(128),
+  preferredLanguage: z.enum(["en", "ar"]).default("en"),
 });
 
 export function buildHumanReadableOfferSummary(
@@ -137,7 +246,7 @@ export function buildHumanReadableOfferSummary(
 }
 
 export function extractRulesFingerprint(offer: z.infer<typeof loyaltyOfferConfigSchema>): string {
-  return JSON.stringify({
+  const payload: Record<string, unknown> = {
     requiredVisits: offer.requiredVisits,
     stampsPerVisit: offer.stampsPerVisit,
     rewardTitle: offer.rewardTitle.trim(),
@@ -146,5 +255,9 @@ export function extractRulesFingerprint(offer: z.infer<typeof loyaltyOfferConfig
     rewardExpirationDays: offer.rewardExpirationDays ?? null,
     welcomeStamp: Boolean(offer.welcomeStamp),
     termsAndConditions: (offer.termsAndConditions ?? "").trim(),
-  });
+  };
+  if (offer.visitCooldownMinutes && offer.visitCooldownMinutes > 0) {
+    payload.visitCooldownMinutes = offer.visitCooldownMinutes;
+  }
+  return JSON.stringify(payload);
 }

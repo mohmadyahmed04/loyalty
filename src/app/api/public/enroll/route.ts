@@ -5,21 +5,29 @@ import { customerEnrollmentSchema } from "@/lib/loyalty/schemas";
 import { normalizePhoneNumber } from "@/lib/security/phone";
 import {
   generateOpaqueToken,
-  hashPrivacySignal,
+  hashRecoveryPin,
   issueNewCardCredentials,
+  sha256Hex,
 } from "@/lib/security/tokens";
+import {
+  extractRequestSignals,
+  setCustomerSessionCookie,
+} from "@/lib/security/customer-session";
 
 export async function POST(request: Request) {
   try {
     if (!getSupabasePublicEnv().isConfigured) {
-      return NextResponse.json({ error: "Service not configured" }, { status: 503 });
+      return NextResponse.json(
+        { error: "الخدمة غير مهيأة حالياً. يرجى المحاولة لاحقاً." },
+        { status: 503 },
+      );
     }
 
     const body = await request.json();
     const parsed = customerEnrollmentSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
-        { error: parsed.error.issues[0]?.message || "Invalid registration details" },
+        { error: parsed.error.issues[0]?.message || "يرجى مراجعة البيانات المدخلة." },
         { status: 400 },
       );
     }
@@ -27,18 +35,13 @@ export async function POST(request: Request) {
     const normalized = normalizePhoneNumber(parsed.data.phone, "EG");
     if (!normalized.valid || !normalized.e164 || !normalized.masked) {
       return NextResponse.json(
-        { error: "Please enter a valid mobile number (e.g. +20 10... or international format)." },
+        { error: "رقم الموبايل غير صحيح. اكتب رقم مصري (مثل 010...) أو رقم دولي صحيح." },
         { status: 400 },
       );
     }
 
     const admin = createSupabaseAdminClient();
-    const ipHeader =
-      request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-      request.headers.get("x-real-ip") ||
-      "unknown";
-    const ipHash = hashPrivacySignal(ipHeader) || "anon";
-    const uaHash = hashPrivacySignal(request.headers.get("user-agent"));
+    const { ipHash, uaHash } = extractRequestSignals(request);
 
     // Rate limit per IP + slug (15 enrollments / 10 min)
     const { data: rl } = await admin.rpc("check_and_increment_rate_limit", {
@@ -49,13 +52,15 @@ export async function POST(request: Request) {
 
     if (rl && rl.allowed === false) {
       return NextResponse.json(
-        { error: "Too many attempts. Please wait a few minutes and try again." },
+        { error: "محاولات كثيرة في وقت قصير. استنّى شوية وحاول تاني." },
         { status: 429 },
       );
     }
 
     const creds = issueNewCardCredentials();
+    const sessionToken = generateOpaqueToken(32);
     const idempotencyKey = `enroll:${generateOpaqueToken(16)}`;
+    const pinHash = parsed.data.recoveryPin ? hashRecoveryPin(parsed.data.recoveryPin) : null;
 
     const { data, error } = await admin.rpc("enroll_customer_with_card", {
       p_slug: parsed.data.slug,
@@ -71,36 +76,60 @@ export async function POST(request: Request) {
       p_idempotency_key: idempotencyKey,
       p_ip_hash: ipHash,
       p_ua_hash: uaHash,
+      p_pin_hash: pinHash,
+      p_recovery_code_digest: null,
+      p_session_token_digest: sha256Hex(sessionToken),
     });
 
     if (error) {
       const msg = error.message || "";
       if (msg.includes("SUBSCRIPTION_INACTIVE") || msg.includes("PROGRAM_UNAVAILABLE")) {
         return NextResponse.json(
-          { error: "Enrollment for this loyalty program is currently unavailable." },
+          { error: "التسجيل في البرنامج ده متوقف مؤقتاً. اسأل الكاشير في المكان." },
           { status: 403 },
         );
       }
       if (msg.includes("JOIN_LINK_NOT_FOUND")) {
-        return NextResponse.json({ error: "Loyalty program not found." }, { status: 404 });
+        return NextResponse.json(
+          { error: "رابط برنامج الولاء غير موجود أو تم إيقافه." },
+          { status: 404 },
+        );
       }
-      return NextResponse.json({ error: "Could not complete registration." }, { status: 400 });
+      return NextResponse.json(
+        { error: "تعذر إكمال التسجيل حالياً. حاول مرة تانية." },
+        { status: 400 },
+      );
     }
 
-    if (data?.outcome === "ENROLLED") {
-      return NextResponse.json({
+    if (data?.outcome === "ENROLLED" && data.program_id) {
+      const cardPath = `/card/${creds.rawAccessToken}`;
+      const response = NextResponse.json({
         status: "ENROLLED",
-        cardPath: `/card/${creds.rawAccessToken}`,
+        cardPath,
+        cardCode: creds.cardCode,
+        programId: data.program_id,
       });
+
+      setCustomerSessionCookie(response, {
+        programId: String(data.program_id),
+        sessionToken,
+        accessToken: creds.rawAccessToken,
+        tokenVersion: Number(data.token_version || 1),
+      });
+
+      return response;
     }
 
-    // Anti-enumeration response: never disclose whether the phone number already exists
+    // Anti-enumeration response: prompt secure recovery cleanly without exposing customer record
     return NextResponse.json({
       status: "VERIFICATION_REQUIRED",
       message:
-        "Submission received. Automated phone-based card recovery is unavailable until SMS verification is enabled. If you already hold a card with this business, open your saved card link or ask staff in-store for assistance.",
+        "لو عندك بطاقة مسجّلة بالفعل في المتجر ده، تقدر تفتحها فوراً عن طريق تأكيد رقم موبايلك مع الرمز السري (PIN) أو رمز الاسترجاع من الكاشير.",
     });
   } catch {
-    return NextResponse.json({ error: "Enrollment service error" }, { status: 500 });
+    return NextResponse.json(
+      { error: "حصل خطأ غير متوقع أثناء التسجيل. حاول مرة تانية." },
+      { status: 500 },
+    );
   }
 }

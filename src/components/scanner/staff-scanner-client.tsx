@@ -14,11 +14,14 @@ import {
   LayoutDashboard,
   Loader2,
   PlusCircle,
+  RefreshCw,
   Search,
+  ShieldCheck,
   Sparkles,
 } from "lucide-react";
 import type { AppLocale } from "@/config/brand";
 import {
+  createStaffRecoveryCodeAction,
   recordVisitAction,
   redeemRewardAction,
   reissueCustomerCardAction,
@@ -81,6 +84,26 @@ export function StaffScannerClient({
   const [actionSuccess, setActionSuccess] = React.useState<string | null>(null);
   const [actionError, setActionError] = React.useState<string | null>(null);
   const [reissuedLink, setReissuedLink] = React.useState<string | null>(null);
+  const [staffRecoveryCode, setStaffRecoveryCode] = React.useState<{
+    code: string;
+    expiresAt: string;
+  } | null>(null);
+  const [visitIdempotencyKey, setVisitIdempotencyKey] = React.useState<string>("");
+  const [visitConfirmedInScan, setVisitConfirmedInScan] = React.useState(false);
+
+  const scanLockRef = React.useRef(false);
+  const visitSubmitLockRef = React.useRef(false);
+  const redeemIdempotencyMapRef = React.useRef<Map<string, string>>(new Map());
+  const redeemSubmitLockRef = React.useRef<Set<string>>(new Set());
+
+  const initializeScanSession = React.useCallback((payload: ResolvedLoyaltyAccountPayload) => {
+    setResolved(payload);
+    setVisitIdempotencyKey(`visit:${payload.loyalty_account_id}:${crypto.randomUUID()}`);
+    setVisitConfirmedInScan(false);
+    setReissuedLink(null);
+    setStaffRecoveryCode(null);
+    redeemIdempotencyMapRef.current.clear();
+  }, []);
 
   const stopCamera = React.useCallback(() => {
     controlsRef.current?.stop();
@@ -95,23 +118,26 @@ export function StaffScannerClient({
   }, []);
 
   async function handleQrResolved(qrText: string) {
+    if (scanLockRef.current) return;
+    scanLockRef.current = true;
+    stopCamera();
     setResolving(true);
     setActionError(null);
     setActionSuccess(null);
-    setReissuedLink(null);
     const res = await resolveScannedCardAction(qrText);
     setResolving(false);
 
     if (!res.ok) {
+      scanLockRef.current = false;
       setActionError(res.error);
       return;
     }
 
-    setResolved(res.data);
-    stopCamera();
+    initializeScanSession(res.data);
   }
 
   async function startCamera() {
+    scanLockRef.current = false;
     setCameraError(null);
     setActionError(null);
     if (!videoRef.current) return;
@@ -123,7 +149,7 @@ export function StaffScannerClient({
         undefined,
         videoRef.current,
         (result) => {
-          if (result) {
+          if (result && !scanLockRef.current) {
             const text = result.getText();
             void handleQrResolved(text);
           }
@@ -157,96 +183,127 @@ export function StaffScannerClient({
     setResolving(true);
     setActionError(null);
     setActionSuccess(null);
-    setReissuedLink(null);
     const res = await resolveAccountByIdForStaffAction(loyaltyAccountId);
     setResolving(false);
     if (!res.ok) {
       setActionError(res.error);
       return;
     }
-    setResolved(res.data);
+    scanLockRef.current = true;
+    initializeScanSession(res.data);
   }
 
   async function handleRecordVisit() {
-    if (!resolved) return;
+    if (!resolved || visitSubmitLockRef.current || visitConfirmedInScan) return;
+    visitSubmitLockRef.current = true;
     setProcessingAction(true);
     setActionError(null);
     setActionSuccess(null);
 
-    const idempotencyKey = `visit:${resolved.loyalty_account_id}:${crypto.randomUUID()}`;
+    const idempotencyKey =
+      visitIdempotencyKey || `visit:${resolved.loyalty_account_id}:${crypto.randomUUID()}`;
+    if (!visitIdempotencyKey) {
+      setVisitIdempotencyKey(idempotencyKey);
+    }
+
     const parsedAmount = purchaseAmount.trim() ? Number(purchaseAmount) : null;
     const parsedOverride =
       role === "OWNER" && stampsOverride.trim() ? Number(stampsOverride) : null;
 
-    const res = await recordVisitAction({
-      loyaltyAccountId: resolved.loyalty_account_id,
-      branchId: selectedBranchId || null,
-      idempotencyKey,
-      purchaseAmount: parsedAmount,
-      stampsOverride: parsedOverride,
-    });
+    try {
+      const res = await recordVisitAction({
+        loyaltyAccountId: resolved.loyalty_account_id,
+        branchId: selectedBranchId || null,
+        idempotencyKey,
+        purchaseAmount: parsedAmount,
+        stampsOverride: parsedOverride,
+      });
 
-    if (!res.ok) {
+      if (!res.ok) {
+        setActionError(res.error);
+        return;
+      }
+
+      const refreshed = await resolveAccountByIdForStaffAction(resolved.loyalty_account_id);
+      if (refreshed.ok) {
+        setResolved(refreshed.data);
+      }
+
+      setVisitConfirmedInScan(true);
+      setPurchaseAmount("");
+      setStampsOverride("");
+      setActionSuccess(
+        res.result.idempotent_replay
+          ? isAr
+            ? "تم تسجيل هذه الزيارة مسبقاً بالفعل (منع التكرار)."
+            : "This scan visit was already recorded (duplicate prevented)."
+          : res.result.rewards_earned_count > 0
+            ? isAr
+              ? `تم تسجيل الزيارة (+${res.result.stamps_added} ختم)! اكتملت البطاقة وفتحت ${res.result.rewards_earned_count} مكافأة جديدة.`
+              : `Visit recorded (+${res.result.stamps_added} stamp)! Customer unlocked ${res.result.rewards_earned_count} new reward(s).`
+            : isAr
+              ? `تمت إضافة +${res.result.stamps_added} ختم. الرصيد الحالي ${res.result.current_stamps} / ${res.result.required_stamps}.`
+              : `Added +${res.result.stamps_added} stamp(s). New balance: ${res.result.current_stamps} / ${res.result.required_stamps}.`,
+      );
+    } finally {
+      visitSubmitLockRef.current = false;
       setProcessingAction(false);
-      setActionError(res.error);
-      return;
     }
+  }
 
-    // Refresh customer account card details
-    const refreshed = await resolveAccountByIdForStaffAction(resolved.loyalty_account_id);
-    setProcessingAction(false);
-    if (refreshed.ok) {
-      setResolved(refreshed.data);
-    }
-
-    setPurchaseAmount("");
-    setStampsOverride("");
-    setActionSuccess(
-      res.result.rewards_earned_count > 0
-        ? isAr
-          ? `تم تسجيل الزيارة (+${res.result.stamps_added} ختم)! اكتملت البطاقة وفتحت ${res.result.rewards_earned_count} مكافأة جديدة.`
-          : `Visit recorded (+${res.result.stamps_added} stamp)! Customer unlocked ${res.result.rewards_earned_count} new reward(s).`
-        : isAr
-          ? `تمت إضافة +${res.result.stamps_added} ختم. الرصيد الحالي ${res.result.current_stamps} / ${res.result.required_stamps}.`
-          : `Added +${res.result.stamps_added} stamp(s). New balance: ${res.result.current_stamps} / ${res.result.required_stamps}.`,
-    );
+  function handlePrepareAnotherVisit() {
+    if (!resolved) return;
+    setVisitIdempotencyKey(`visit:${resolved.loyalty_account_id}:${crypto.randomUUID()}`);
+    setVisitConfirmedInScan(false);
+    setActionError(null);
+    setActionSuccess(null);
   }
 
   async function handleRedeemReward(rewardId: string) {
-    if (!resolved) return;
+    if (!resolved || redeemSubmitLockRef.current.has(rewardId)) return;
+    redeemSubmitLockRef.current.add(rewardId);
     setProcessingAction(true);
     setActionError(null);
     setActionSuccess(null);
 
-    const idempotencyKey = `redeem:${rewardId}:${crypto.randomUUID()}`;
-    const res = await redeemRewardAction({
-      rewardId,
-      branchId: selectedBranchId || null,
-      idempotencyKey,
-    });
+    let idempotencyKey = redeemIdempotencyMapRef.current.get(rewardId);
+    if (!idempotencyKey) {
+      idempotencyKey = `redeem:${rewardId}:${crypto.randomUUID()}`;
+      redeemIdempotencyMapRef.current.set(rewardId, idempotencyKey);
+    }
 
-    if (!res.ok) {
+    try {
+      const res = await redeemRewardAction({
+        rewardId,
+        branchId: selectedBranchId || null,
+        idempotencyKey,
+      });
+
+      if (!res.ok) {
+        setActionError(res.error);
+        return;
+      }
+
+      const refreshed = await resolveAccountByIdForStaffAction(resolved.loyalty_account_id);
+      if (refreshed.ok) {
+        setResolved(refreshed.data);
+      }
+
+      setActionSuccess(
+        isAr
+          ? `تم استبدال المكافأة: ${res.result.reward_title} (الرصيد المتبقي ${res.result.current_stamps} ختم)`
+          : `Reward redeemed: ${res.result.reward_title} (Remaining balance: ${res.result.current_stamps})`,
+      );
+    } finally {
+      redeemSubmitLockRef.current.delete(rewardId);
       setProcessingAction(false);
-      setActionError(res.error);
-      return;
     }
-
-    const refreshed = await resolveAccountByIdForStaffAction(resolved.loyalty_account_id);
-    setProcessingAction(false);
-    if (refreshed.ok) {
-      setResolved(refreshed.data);
-    }
-
-    setActionSuccess(
-      isAr
-        ? `تم استبدال المكافأة: ${res.result.reward_title}`
-        : `Reward redeemed: ${res.result.reward_title}`,
-    );
   }
 
   async function handleReissueLink() {
-    if (!resolved) return;
+    if (!resolved || processingAction) return;
     setProcessingAction(true);
+    setActionError(null);
     const res = await reissueCustomerCardAction(resolved.loyalty_account_id);
     setProcessingAction(false);
     if (!res.ok) {
@@ -254,6 +311,22 @@ export function StaffScannerClient({
       return;
     }
     setReissuedLink(res.cardUrl);
+  }
+
+  async function handleCreateRecoveryCode() {
+    if (!resolved || processingAction) return;
+    setProcessingAction(true);
+    setActionError(null);
+    const res = await createStaffRecoveryCodeAction(resolved.loyalty_account_id);
+    setProcessingAction(false);
+    if (!res.ok) {
+      setActionError(res.error);
+      return;
+    }
+    setStaffRecoveryCode({
+      code: res.recoveryCode,
+      expiresAt: res.expiresAt,
+    });
   }
 
   return (
@@ -272,16 +345,16 @@ export function StaffScannerClient({
 
           <div className="flex items-center gap-2">
             <Button asChild variant="outline" size="sm">
-              <Link href="/scanner/history">
+              <Link href="/merchant/scanner/history">
                 <History className="h-4 w-4" />
                 <span className="hidden sm:inline">{isAr ? "السجل" : "History"}</span>
               </Link>
             </Button>
             {role === "OWNER" && (
               <Button asChild variant="ghost" size="sm">
-                <Link href="/dashboard">
+                <Link href="/merchant">
                   <LayoutDashboard className="h-4 w-4" />
-                  <span className="hidden sm:inline">{isAr ? "لوحة التاجر" : "Dashboard"}</span>
+                  <span className="hidden sm:inline">{isAr ? "لوحة التاجر" : "Portal"}</span>
                 </Link>
               </Button>
             )}
@@ -331,16 +404,28 @@ export function StaffScannerClient({
                 <h2 className="text-xl font-bold text-slate-900">
                   {resolved.customer.first_name} {resolved.customer.last_name || ""}
                 </h2>
-                <p className="text-xs text-slate-500 font-mono" dir="ltr">
-                  {resolved.customer.phone_masked}
-                </p>
+                <div className="mt-1 flex flex-wrap items-center gap-2">
+                  <p className="text-xs text-slate-500 font-mono" dir="ltr">
+                    {resolved.customer.phone_masked}
+                  </p>
+                  {resolved.card_code && (
+                    <Badge variant="neutral" className="font-mono text-[10px]" dir="ltr">
+                      {resolved.card_code}
+                    </Badge>
+                  )}
+                </div>
               </div>
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
                 onClick={() => {
+                  scanLockRef.current = false;
                   setResolved(null);
+                  setVisitIdempotencyKey("");
+                  setVisitConfirmedInScan(false);
+                  setReissuedLink(null);
+                  setStaffRecoveryCode(null);
                   setActionSuccess(null);
                   setActionError(null);
                 }}
@@ -358,11 +443,17 @@ export function StaffScannerClient({
             )}
 
             {/* Balance Readout */}
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div className="rounded-xl bg-zinc-50 border border-zinc-200 p-3 text-center">
                 <p className="text-[11px] text-slate-500">{isAr ? "الأختام الحالية" : "Current Stamps"}</p>
                 <p className="mt-0.5 text-xl font-bold text-slate-900">
                   {resolved.account.current_stamps} / {resolved.rules.required_stamps}
+                </p>
+              </div>
+              <div className="rounded-xl bg-zinc-50 border border-zinc-200 p-3 text-center">
+                <p className="text-[11px] text-slate-500">{isAr ? "المتبقي للمكافأة" : "Remaining"}</p>
+                <p className="mt-0.5 text-xl font-bold text-indigo-600">
+                  {Math.max(0, resolved.rules.required_stamps - resolved.account.current_stamps)}
                 </p>
               </div>
               <div className="rounded-xl bg-zinc-50 border border-zinc-200 p-3 text-center">
@@ -372,7 +463,7 @@ export function StaffScannerClient({
                 </p>
               </div>
               <div className="rounded-xl bg-zinc-50 border border-zinc-200 p-3 text-center">
-                <p className="text-[11px] text-slate-500">{isAr ? "الزيارات" : "Total Visits"}</p>
+                <p className="text-[11px] text-slate-500">{isAr ? "إجمالي الزيارات" : "Total Visits"}</p>
                 <p className="mt-0.5 text-xl font-bold text-slate-900">
                   {resolved.account.total_visits}
                 </p>
@@ -381,9 +472,18 @@ export function StaffScannerClient({
 
             {/* Record Visit Action */}
             <div className="rounded-2xl border border-zinc-200 bg-zinc-50/70 p-4 space-y-3">
-              <h3 className="text-sm font-semibold text-slate-900">
-                {isAr ? "تسجيل زيارة مؤهلة" : "Record Qualifying Visit"}
-              </h3>
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold text-slate-900">
+                  {isAr ? "تسجيل زيارة مؤهلة" : "Record Qualifying Visit"}
+                </h3>
+                {resolved.rules.visit_cooldown_minutes && resolved.rules.visit_cooldown_minutes > 0 ? (
+                  <span className="text-[11px] text-slate-500">
+                    {isAr
+                      ? `فاصل زمني: ${resolved.rules.visit_cooldown_minutes} دقيقة`
+                      : `Cooldown: ${resolved.rules.visit_cooldown_minutes}m`}
+                  </span>
+                ) : null}
+              </div>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {resolved.rules.minimum_purchase_amount && resolved.rules.minimum_purchase_amount > 0 ? (
@@ -419,25 +519,43 @@ export function StaffScannerClient({
                 )}
               </div>
 
-              <Button
-                type="button"
-                variant="primary"
-                size="lg"
-                className="w-full"
-                onClick={handleRecordVisit}
-                disabled={processingAction || !resolved.subscription_operational}
-              >
-                {processingAction ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <PlusCircle className="h-4 w-4" />
+              <div className="flex flex-col sm:flex-row gap-2">
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="lg"
+                  className="flex-1"
+                  onClick={handleRecordVisit}
+                  disabled={processingAction || visitConfirmedInScan || !resolved.subscription_operational}
+                >
+                  {processingAction ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <PlusCircle className="h-4 w-4" />
+                  )}
+                  <span>
+                    {visitConfirmedInScan
+                      ? isAr
+                        ? "تم تأكيد الزيارة لهذه القراءة"
+                        : "Visit Confirmed"
+                      : isAr
+                        ? `تأكيد الزيارة (+${stampsOverride || resolved.rules.stamps_per_visit} ختم)`
+                        : `Confirm Visit (+${stampsOverride || resolved.rules.stamps_per_visit} stamp${Number(stampsOverride || resolved.rules.stamps_per_visit) === 1 ? "" : "s"})`}
+                  </span>
+                </Button>
+                {visitConfirmedInScan && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="lg"
+                    onClick={handlePrepareAnotherVisit}
+                    disabled={processingAction}
+                  >
+                    <RefreshCw className="h-4 w-4" />
+                    <span>{isAr ? "زيارة جديدة" : "New Visit"}</span>
+                  </Button>
                 )}
-                <span>
-                  {isAr
-                    ? `إضافة +${stampsOverride || resolved.rules.stamps_per_visit} ختم`
-                    : `Add Visit (+${stampsOverride || resolved.rules.stamps_per_visit} stamp${Number(stampsOverride || resolved.rules.stamps_per_visit) === 1 ? "" : "s"})`}
-                </span>
-              </Button>
+              </div>
             </div>
 
             {/* Available Rewards Redemption */}
@@ -464,6 +582,13 @@ export function StaffScannerClient({
                           {rw.reward_title}
                         </p>
                         <p className="text-[11px] text-emerald-800 mt-0.5">{rw.reward_description}</p>
+                        {rw.stamps_cost && rw.stamps_cost > 0 ? (
+                          <p className="text-[10px] text-emerald-700 mt-0.5">
+                            {isAr
+                              ? `يخصم ${rw.stamps_cost} ختم من الرصيد الحالي مع بقاء سجل الزيارات`
+                              : `Deducts ${rw.stamps_cost} stamps while keeping lifetime visits`}
+                          </p>
+                        ) : null}
                       </div>
                       <Button
                         type="button"
@@ -480,23 +605,49 @@ export function StaffScannerClient({
               )}
             </div>
 
-            {/* Counter Card Link Re-issuance (for lost links) */}
-            <div className="border-t border-zinc-200 pt-4 space-y-2">
-              <div className="flex items-center justify-between gap-2">
+            {/* Staff-Assisted Card Recovery & Link Rotation */}
+            <div className="border-t border-zinc-200 pt-4 space-y-2.5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <span className="text-xs text-slate-500">
-                  {isAr ? "فقد العميل رابط بطاقته؟" : "Customer lost their card link?"}
+                  {isAr
+                    ? "مساعدة العميل في استرجاع البطاقة (بعد التحقق من الهوية):"
+                    : "Staff-assisted recovery (after verifying customer identity):"}
                 </span>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={handleReissueLink}
-                  disabled={processingAction}
-                >
-                  <KeyRound className="h-3.5 w-3.5" />
-                  <span>{isAr ? "إصدار رابط جديد" : "Re-issue Card Link"}</span>
-                </Button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={handleCreateRecoveryCode}
+                    disabled={processingAction}
+                  >
+                    <ShieldCheck className="h-3.5 w-3.5" />
+                    <span>{isAr ? "رمز استرجاع (١٥ دقيقة)" : "15m Recovery Code"}</span>
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={handleReissueLink}
+                    disabled={processingAction}
+                  >
+                    <KeyRound className="h-3.5 w-3.5" />
+                    <span>{isAr ? "تدوير الرابط" : "Rotate Link"}</span>
+                  </Button>
+                </div>
               </div>
+              {staffRecoveryCode && (
+                <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-2.5 text-xs text-emerald-950 space-y-0.5">
+                  <p className="font-medium">
+                    {isAr
+                      ? "أعطِ هذا الرمز للعميل لإدخاله في شاشة الاسترجاع (صالح ١٥ دقيقة):"
+                      : "Give this one-time code to the customer (valid 15 min):"}
+                  </p>
+                  <p className="font-mono text-sm font-bold tracking-wider select-all" dir="ltr">
+                    {staffRecoveryCode.code}
+                  </p>
+                </div>
+              )}
               {reissuedLink && (
                 <div className="rounded-lg border border-indigo-200 bg-indigo-50 p-2.5 text-[11px] text-indigo-950 font-mono break-all">
                   {reissuedLink}

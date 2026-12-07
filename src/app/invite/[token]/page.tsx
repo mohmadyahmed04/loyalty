@@ -30,7 +30,7 @@ export default async function AcceptInvitePage({
   });
 
   if (!error && data) {
-    redirect("/scanner");
+    redirect("/merchant/scanner");
   }
 
   return (
@@ -49,7 +49,7 @@ export default async function AcceptInvitePage({
               : "This invitation link is invalid, expired, or has already been used."}
         </p>
         <Button asChild variant="primary">
-          <Link href="/dashboard">{isAr ? "العودة" : "Go to App"}</Link>
+          <Link href="/merchant">{isAr ? "العودة" : "Go to App"}</Link>
         </Button>
       </Card>
     </div>

@@ -123,10 +123,13 @@ export async function requireAuthenticatedUser(): Promise<AuthContext> {
 export async function requireMerchantOwner(): Promise<AuthContext & { membership: ActiveMembership }> {
   const ctx = await requireAuthenticatedUser();
   if (!ctx.membership) {
-    redirect("/onboarding");
+    if (ctx.profile.platform_role === "PLATFORM_ADMIN") {
+      redirect("/admin");
+    }
+    redirect("/apply");
   }
   if (ctx.membership.role !== "OWNER") {
-    redirect("/scanner");
+    redirect("/merchant/scanner");
   }
   return ctx as AuthContext & { membership: ActiveMembership };
 }
@@ -134,7 +137,10 @@ export async function requireMerchantOwner(): Promise<AuthContext & { membership
 export async function requireStaffOrOwner(): Promise<AuthContext & { membership: ActiveMembership }> {
   const ctx = await requireAuthenticatedUser();
   if (!ctx.membership) {
-    redirect("/onboarding");
+    if (ctx.profile.platform_role === "PLATFORM_ADMIN") {
+      redirect("/admin");
+    }
+    redirect("/apply");
   }
   return ctx as AuthContext & { membership: ActiveMembership };
 }
@@ -142,7 +148,13 @@ export async function requireStaffOrOwner(): Promise<AuthContext & { membership:
 export async function requirePlatformAdmin(): Promise<AuthContext> {
   const ctx = await requireAuthenticatedUser();
   if (ctx.profile.platform_role !== "PLATFORM_ADMIN") {
-    redirect("/dashboard");
+    if (ctx.membership?.role === "OWNER") {
+      redirect("/merchant");
+    }
+    if (ctx.membership?.role === "STAFF") {
+      redirect("/merchant/scanner");
+    }
+    redirect("/");
   }
   return ctx;
 }
@@ -163,4 +175,74 @@ export function isSubscriptionActiveOrTrial(sub: {
     return new Date(sub.trial_ends_at).getTime() > now;
   }
   return false;
+}
+
+export interface MerchantEntitlements {
+  operational: boolean;
+  status: string;
+  planCode: string;
+  planName: string;
+  planNameAr: string;
+  priceEgp: number;
+  maxLoyaltyPrograms: number;
+  activeProgramsCount: number;
+  canCreateProgram: boolean;
+  currentPeriodEndsAt: string | null;
+  trialEndsAt: string | null;
+  daysRemaining: number | null;
+  organizationSuspended: boolean;
+}
+
+export async function getMerchantEntitlements(
+  auth: AuthContext & { membership: ActiveMembership },
+): Promise<MerchantEntitlements> {
+  const supabase = await createSupabaseServerClient();
+  const orgId = auth.membership.organizationId;
+
+  const [{ data: sub }, { count: programsCount }] = await Promise.all([
+    supabase
+      .from("subscriptions")
+      .select(
+        "status, plan_code, trial_ends_at, current_period_ends_at, plan:plans(code, name, name_ar, price_egp, max_loyalty_programs)",
+      )
+      .eq("organization_id", orgId)
+      .maybeSingle(),
+    supabase
+      .from("loyalty_programs")
+      .select("id", { count: "exact", head: true })
+      .eq("organization_id", orgId)
+      .is("deleted_at", null)
+      .neq("status", "ARCHIVED"),
+  ]);
+
+  const rawPlan = sub?.plan;
+  const planObj = rawPlan ? (Array.isArray(rawPlan) ? rawPlan[0] : rawPlan) : null;
+
+  const orgSuspended = auth.membership.organization.status !== "ACTIVE";
+  const subOperational = !orgSuspended && isSubscriptionActiveOrTrial(sub ?? null);
+  const maxPrograms = planObj?.max_loyalty_programs ?? 1;
+  const currentPrograms = programsCount ?? 0;
+
+  const expiryIso =
+    sub?.status === "ACTIVE" ? sub.current_period_ends_at : sub?.trial_ends_at ?? null;
+  let daysRemaining: number | null = null;
+  if (expiryIso) {
+    daysRemaining = Math.ceil((new Date(expiryIso).getTime() - Date.now()) / 86400_000);
+  }
+
+  return {
+    operational: subOperational,
+    status: sub?.status ?? "PENDING_ACTIVATION",
+    planCode: planObj?.code ?? sub?.plan_code ?? "starter",
+    planName: planObj?.name ?? "Starter",
+    planNameAr: planObj?.name_ar ?? "الباقة الأساسية (Starter)",
+    priceEgp: Number(planObj?.price_egp ?? 300),
+    maxLoyaltyPrograms: maxPrograms,
+    activeProgramsCount: currentPrograms,
+    canCreateProgram: subOperational && currentPrograms < maxPrograms,
+    currentPeriodEndsAt: sub?.current_period_ends_at ?? null,
+    trialEndsAt: sub?.trial_ends_at ?? null,
+    daysRemaining,
+    organizationSuspended: orgSuspended,
+  };
 }

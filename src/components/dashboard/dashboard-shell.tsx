@@ -51,26 +51,27 @@ export function DashboardShell({
   const isAr = locale === "ar";
 
   // Card Studio uses full-bleed studio workspace without overlapping dashboard sidebar
-  const isFullScreenStudio = /^\/dashboard\/cards\/[^/]+\/editor/.test(pathname);
+  const isFullScreenStudio =
+    /^\/(merchant|dashboard)\/cards\/[^/]+\/editor/.test(pathname);
   if (isFullScreenStudio) {
     return <>{children}</>;
   }
 
   const navItems = [
-    { href: "/dashboard", label: t.dashboardNav.overview, icon: LayoutDashboard, exact: true },
-    { href: "/dashboard/cards", label: t.dashboardNav.myCards, icon: CreditCard },
+    { href: "/merchant", label: t.dashboardNav.overview, icon: LayoutDashboard, exact: true },
+    { href: "/merchant/cards", label: t.dashboardNav.myCards, icon: CreditCard },
     {
-      href: firstProgramId ? `/dashboard/cards/${firstProgramId}/editor` : "/dashboard/cards/new",
+      href: firstProgramId ? `/merchant/cards/${firstProgramId}/editor` : "/merchant/cards/new",
       label: t.dashboardNav.cardStudio,
       icon: Palette,
     },
-    { href: "/dashboard/customers", label: t.dashboardNav.customers, icon: Users },
-    { href: "/dashboard/visits", label: t.dashboardNav.visits, icon: History },
-    { href: "/dashboard/rewards", label: t.dashboardNav.rewards, icon: Award },
-    { href: "/scanner", label: t.dashboardNav.scanner, icon: ScanLine },
-    { href: "/dashboard/staff", label: t.dashboardNav.staff, icon: UserCog },
-    { href: "/dashboard/settings", label: t.dashboardNav.settings, icon: Settings },
-    { href: "/dashboard/subscription", label: t.dashboardNav.subscription, icon: Receipt },
+    { href: "/merchant/customers", label: t.dashboardNav.customers, icon: Users },
+    { href: "/merchant/visits", label: t.dashboardNav.visits, icon: History },
+    { href: "/merchant/rewards", label: t.dashboardNav.rewards, icon: Award },
+    { href: "/merchant/scanner", label: t.dashboardNav.scanner, icon: ScanLine },
+    { href: "/merchant/staff", label: t.dashboardNav.staff, icon: UserCog },
+    { href: "/merchant/settings", label: t.dashboardNav.settings, icon: Settings },
+    { href: "/merchant/subscription", label: t.dashboardNav.subscription, icon: Receipt },
   ];
 
   async function handleSignOut() {
@@ -84,7 +85,7 @@ export function DashboardShell({
     <div className="flex h-full flex-col justify-between bg-white border-e border-zinc-200 p-4">
       <div className="space-y-6">
         <div className="flex items-center justify-between">
-          <Link href="/dashboard" className="flex items-center gap-2.5 min-w-0">
+          <Link href="/merchant" className="flex items-center gap-2.5 min-w-0">
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-900 text-white">
               <Sparkles className="h-4 w-4 text-indigo-300" />
             </div>
@@ -204,7 +205,7 @@ export function DashboardShell({
           </button>
           <span className="text-sm font-bold text-slate-900 truncate">{organizationName}</span>
           <Link
-            href="/scanner"
+            href="/merchant/scanner"
             className="rounded-lg bg-indigo-600 px-2.5 py-1.5 text-xs font-semibold text-white"
           >
             {t.dashboardNav.scanner}

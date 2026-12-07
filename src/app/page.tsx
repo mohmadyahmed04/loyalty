@@ -172,7 +172,7 @@ export default async function HomePage() {
 
                 <div className="flex flex-wrap items-center gap-3 pt-1">
                   <Button asChild size="lg" variant="primary" className="shadow-md shadow-indigo-600/15">
-                    <Link href="/signup">
+                    <Link href="/apply">
                       {t.hero.ctaPrimary}
                       <ArrowRight className="h-4 w-4" />
                     </Link>
@@ -185,7 +185,7 @@ export default async function HomePage() {
                 <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-2 text-xs font-medium text-slate-500">
                   <span className="inline-flex items-center gap-1.5">
                     <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                    {isAr ? "تجربة مجانية ١٤ يوماً" : "14-day free trial"}
+                    {isAr ? "باقة Starter — ٣٠٠ ج.م / شهر" : "Starter Plan — 300 EGP / month"}
                   </span>
                   <span className="inline-flex items-center gap-1.5">
                     <CheckCircle2 className="h-4 w-4 text-emerald-600" />
@@ -279,8 +279,8 @@ export default async function HomePage() {
                       </p>
                     </div>
                     <Button asChild size="sm" variant="outline">
-                      <Link href={`/signup?template=${tpl.slug}`}>
-                        {isAr ? "ابدأ بهذا" : "Use this"}
+                      <Link href={`/subscribe?plan=starter&template=${tpl.slug}`}>
+                        {isAr ? "اشترك الآن" : "Subscribe Now"}
                       </Link>
                     </Button>
                   </div>
@@ -347,12 +347,12 @@ export default async function HomePage() {
             </h2>
             <p className="mx-auto mt-3 max-w-xl text-sm text-slate-300 sm:text-base">
               {isAr
-                ? "ابدأ بتجربة مجانية لمدة ١٤ يوماً وصمم بطاقتك الأولى في دقائق."
-                : "Start your 14-day free trial, customize your card in the studio, and publish your counter QR today."}
+                ? "قدّم بطلب الانضمام على باقة Starter (٣٠٠ ج.م/شهر) وصمم بطاقتك فور تأكيد الدفع."
+                : "Apply for Starter (300 EGP/month), verify your InstaPay payment, and launch your counter QR today."}
             </p>
             <div className="mt-6 flex justify-center gap-3">
               <Button asChild size="lg" variant="primary">
-                <Link href="/signup">
+                <Link href="/apply">
                   {t.hero.ctaPrimary}
                   <ArrowRight className="h-4 w-4" />
                 </Link>

@@ -280,7 +280,7 @@ export function CardStudio({
     const res = await duplicateProgramDraftAction(programId);
     setDuplicating(false);
     if (res.ok) {
-      router.push(`/dashboard/cards/${res.programId}/editor`);
+      router.push(`/merchant/cards/${res.programId}/editor`);
     } else {
       setSaveError(res.error);
     }
@@ -394,7 +394,7 @@ export function CardStudio({
           <div className="flex items-center gap-2.5 min-w-0">
             {!isOnboardingFlow && (
               <Button asChild variant="ghost" size="icon" title="Back to My Cards">
-                <Link href="/dashboard/cards">
+                <Link href="/merchant/cards">
                   <ArrowLeft className="h-4 w-4" />
                 </Link>
               </Button>
@@ -1190,6 +1190,50 @@ export function CardStudio({
                 checked={snapshot.offer.welcomeStamp}
                 onCheckedChange={(checked) => updateOffer({ welcomeStamp: checked })}
               />
+            </div>
+
+            <div className="space-y-2 rounded-xl border border-zinc-200 p-3">
+              <div className="flex items-center justify-between gap-2">
+                <Label>{isAr ? "الفاصل الزمني بين الزيارات (بالدقائق)" : "Visit Cooldown (minutes)"}</Label>
+                <span className="text-[11px] font-mono text-slate-500">
+                  {(snapshot.offer.visitCooldownMinutes ?? 0) === 0
+                    ? isAr
+                      ? "بدون فاصل"
+                      : "None"
+                    : `${snapshot.offer.visitCooldownMinutes}m`}
+                </span>
+              </div>
+              <Input
+                type="number"
+                min={0}
+                max={43200}
+                value={snapshot.offer.visitCooldownMinutes ?? 0}
+                onChange={(e) => {
+                  const val = Math.max(0, Math.min(43200, Math.floor(Number(e.target.value) || 0)));
+                  updateOffer({ visitCooldownMinutes: val });
+                }}
+              />
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  { mins: 0, ar: "مفتوح", en: "Off" },
+                  { mins: 60, ar: "ساعة", en: "1h" },
+                  { mins: 720, ar: "١٢ ساعة", en: "12h" },
+                  { mins: 1440, ar: "٢٤ ساعة", en: "24h" },
+                ].map((preset) => (
+                  <button
+                    key={preset.mins}
+                    type="button"
+                    onClick={() => updateOffer({ visitCooldownMinutes: preset.mins })}
+                    className={`rounded-md border px-2 py-0.5 text-[11px] transition-colors ${
+                      (snapshot.offer.visitCooldownMinutes ?? 0) === preset.mins
+                        ? "border-slate-900 bg-slate-900 text-white"
+                        : "border-zinc-200 bg-white text-slate-600 hover:bg-zinc-50"
+                    }`}
+                  >
+                    {isAr ? preset.ar : preset.en}
+                  </button>
+                ))}
+              </div>
             </div>
 
             <div className="space-y-1.5">

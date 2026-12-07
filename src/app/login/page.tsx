@@ -15,9 +15,12 @@ export default async function LoginPage({
   ]);
 
   if (auth) {
-    if (!auth.membership) redirect("/onboarding");
-    if (auth.membership.role === "STAFF") redirect("/scanner");
-    redirect("/dashboard");
+    if (auth.profile.platform_role === "PLATFORM_ADMIN" && !auth.membership) {
+      redirect("/admin");
+    }
+    if (!auth.membership) redirect("/apply");
+    if (auth.membership.role === "STAFF") redirect("/merchant/scanner");
+    redirect("/merchant");
   }
 
   return <AuthForm mode="login" locale={locale} nextPath={params.next} />;

@@ -61,7 +61,9 @@ export function AuthForm({
       if (mode === "signup") {
         const targetAfterAuth = sanitizeNextPath(
           nextPath,
-          templateSlug ? `/onboarding?template=${encodeURIComponent(templateSlug)}` : "/onboarding",
+          templateSlug
+            ? `/merchant/onboarding?template=${encodeURIComponent(templateSlug)}`
+            : "/merchant/onboarding",
         );
 
         const { data, error: signUpError } = await supabase.auth.signUp({
@@ -103,7 +105,7 @@ export function AuthForm({
           return;
         }
 
-        const target = sanitizeNextPath(nextPath, "/dashboard");
+        const target = sanitizeNextPath(nextPath, "/merchant");
         router.push(target);
         router.refresh();
       }
@@ -233,12 +235,9 @@ export function AuthForm({
             </>
           ) : (
             <>
-              {isAr ? "جديد على المنصة؟ " : "New to Loyalty Studio? "}
-              <Link
-                href={nextPath ? `/signup?next=${encodeURIComponent(nextPath)}` : "/signup"}
-                className="font-semibold text-indigo-600 hover:underline"
-              >
-                {isAr ? "أنشئ حساباً مجانياً" : "Create a free account"}
+              {isAr ? "تريد إنشاء حساب تاجر جديد؟ " : "Want to register a new business? "}
+              <Link href="/apply" className="font-semibold text-indigo-600 hover:underline">
+                {isAr ? "قدّم عبر باقة Starter" : "Apply via InstaPay"}
               </Link>
             </>
           )}

@@ -51,11 +51,13 @@ export function SiteHeader({
               <Button asChild variant="primary" size="sm">
                 <Link
                   href={
-                    !auth.membership
-                      ? "/onboarding"
-                      : auth.membership.role === "STAFF"
-                        ? "/scanner"
-                        : "/dashboard"
+                    auth.membership?.role === "STAFF"
+                      ? "/merchant/scanner"
+                      : auth.membership?.role === "OWNER"
+                        ? "/merchant"
+                        : auth.profile.platform_role === "PLATFORM_ADMIN"
+                          ? "/admin"
+                          : "/apply"
                   }
                 >
                   {auth.membership?.role === "STAFF" ? t.nav.scanner : t.nav.dashboard}
@@ -68,7 +70,7 @@ export function SiteHeader({
                 <Link href="/login">{t.nav.login}</Link>
               </Button>
               <Button asChild variant="primary" size="sm">
-                <Link href="/signup">{t.nav.getStarted}</Link>
+                <Link href="/apply">{t.nav.getStarted}</Link>
               </Button>
             </>
           )}

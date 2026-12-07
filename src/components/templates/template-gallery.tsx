@@ -130,8 +130,8 @@ export function TemplateGallery({
                   </Button>
                 ) : (
                   <Button asChild size="sm" variant="outline">
-                    <Link href={`/signup?template=${tpl.slug}`}>
-                      {locale === "ar" ? "تخصيص القالب" : "Customize"}
+                    <Link href={`/apply?template=${tpl.slug}`}>
+                      {locale === "ar" ? "ابدأ الآن" : "Apply Now"}
                       <ArrowRight className="h-3.5 w-3.5" />
                     </Link>
                   </Button>

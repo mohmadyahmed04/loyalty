@@ -36,10 +36,18 @@ export function MyCardsClient({
   locale,
   appBaseUrl,
   programs,
+  canCreateProgram = true,
+  maxLoyaltyPrograms = 1,
+  activeProgramsCount = 0,
+  subscriptionOperational = true,
 }: {
   locale: AppLocale;
   appBaseUrl: string;
   programs: ProgramItem[];
+  canCreateProgram?: boolean;
+  maxLoyaltyPrograms?: number;
+  activeProgramsCount?: number;
+  subscriptionOperational?: boolean;
 }) {
   const router = useRouter();
   const isAr = locale === "ar";
@@ -87,10 +95,11 @@ export function MyCardsClient({
 
   async function duplicateDraft(id: string) {
     setBusyId(id);
+    setError(null);
     const res = await duplicateProgramDraftAction(id);
     setBusyId(null);
     if (res.ok) {
-      router.push(`/dashboard/cards/${res.programId}/editor`);
+      router.push(`/merchant/cards/${res.programId}/editor`);
     } else {
       setError(res.error);
     }
@@ -105,17 +114,33 @@ export function MyCardsClient({
           </h1>
           <p className="text-sm text-slate-500">
             {isAr
-              ? "أدر بطاقاتك المنشورة والمسودات وروابط التسجيل وأكواد QR."
-              : "Manage published programs, drafts, pause enrollment, or download counter QR codes."}
+              ? `البرامج المستخدمة: ${activeProgramsCount} / ${maxLoyaltyPrograms} وفقاً لباقتك.`
+              : `Using ${activeProgramsCount} of ${maxLoyaltyPrograms} allowed loyalty program(s) on your plan.`}
           </p>
         </div>
 
-        <Button asChild variant="primary">
-          <Link href="/dashboard/cards/new">
-            <Plus className="h-4 w-4" />
-            <span>{isAr ? "إنشاء بطاقة جديدة" : "Create New Draft"}</span>
-          </Link>
-        </Button>
+        {canCreateProgram ? (
+          <Button asChild variant="primary">
+            <Link href="/merchant/cards/new">
+              <Plus className="h-4 w-4" />
+              <span>{isAr ? "إنشاء بطاقة جديدة" : "Create New Draft"}</span>
+            </Link>
+          </Button>
+        ) : (
+          <Button asChild variant="outline">
+            <Link href="/merchant/subscription">
+              <span>
+                {!subscriptionOperational
+                  ? isAr
+                    ? "تجديد الاشتراك للمتابعة"
+                    : "Renew Subscription"
+                  : isAr
+                    ? `تم الوصول للحد الأقصى (${activeProgramsCount}/${maxLoyaltyPrograms})`
+                    : `Plan Limit Reached (${activeProgramsCount}/${maxLoyaltyPrograms})`}
+              </span>
+            </Link>
+          </Button>
+        )}
       </div>
 
       {error && (
@@ -129,11 +154,13 @@ export function MyCardsClient({
           <p className="text-sm text-slate-600">
             {isAr ? "لم تقم بإنشاء أي بطاقة ولاء بعد." : "No loyalty cards created yet."}
           </p>
-          <Button asChild variant="primary">
-            <Link href="/dashboard/cards/new">
-              {isAr ? "ابدأ من قالب جاهز" : "Choose a Template"}
-            </Link>
-          </Button>
+          {canCreateProgram && (
+            <Button asChild variant="primary">
+              <Link href="/merchant/cards/new">
+                {isAr ? "ابدأ من قالب جاهز" : "Choose a Template"}
+              </Link>
+            </Button>
+          )}
         </Card>
       ) : (
         <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
@@ -175,7 +202,7 @@ export function MyCardsClient({
 
                 <div className="flex flex-wrap items-center gap-2 border-t border-zinc-100 pt-3">
                   <Button asChild variant="primary" size="sm">
-                    <Link href={`/dashboard/cards/${program.id}/editor`}>
+                    <Link href={`/merchant/cards/${program.id}/editor`}>
                       <Palette className="h-3.5 w-3.5" />
                       <span>{isAr ? "تعديل التصميم" : "Edit Design"}</span>
                     </Link>
@@ -185,7 +212,7 @@ export function MyCardsClient({
                     type="button"
                     variant="outline"
                     size="sm"
-                    disabled={busyId === program.id}
+                    disabled={busyId === program.id || !canCreateProgram}
                     onClick={() => duplicateDraft(program.id)}
                   >
                     <Copy className="h-3.5 w-3.5" />

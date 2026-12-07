@@ -107,6 +107,7 @@ export interface LoyaltyOfferConfig {
   termsAndConditions: string;
   rewardExpirationDays: number | null;
   welcomeStamp: boolean;
+  visitCooldownMinutes?: number;
 }
 
 export interface CardTemplateDefinition {

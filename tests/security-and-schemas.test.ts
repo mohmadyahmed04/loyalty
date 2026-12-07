@@ -5,16 +5,31 @@ vi.mock("server-only", () => ({}));
 import { normalizePhoneNumber } from "@/lib/security/phone";
 import {
   buildSignedQrToken,
+  buildCardRealtimeTopic,
+  generateRecoveryCode,
+  hashRecoveryPin,
   issueNewCardCredentials,
+  normalizeRecoveryCode,
+  sealCookiePayload,
   sha256Hex,
+  signWebhookPayload,
+  unsealCookiePayload,
+  verifyRecoveryPin,
   verifySignedQrToken,
+  verifyWebhookSignature,
 } from "@/lib/security/tokens";
 import { buildCsvDocument, escapeCsvCell } from "@/lib/security/csv";
 import {
+  adminPaymentReviewSchema,
   buildHumanReadableOfferSummary,
   businessIdentitySchema,
   cardDesignConfigSchema,
+  cardSecurityActionSchema,
+  customerEnrollmentSchema,
+  customerRecoverySchema,
   loyaltyOfferConfigSchema,
+  merchantApplicationSchema,
+  paymentRequestSchema,
 } from "@/lib/loyalty/schemas";
 import { SYSTEM_CARD_TEMPLATES } from "@/lib/loyalty/templates";
 import {
@@ -216,5 +231,125 @@ describe("System card templates, schemas, and future Wallet adapters", () => {
 
     const googleStub = GoogleWalletStubAdapter.buildPayload(snapshot);
     expect(googleStub.objectId).toBe("account_acc-1");
+  });
+
+  it("hashes/verifies recovery PINs, seals session cookies, and isolates realtime topics", () => {
+    const pinHash = hashRecoveryPin("2580");
+    expect(pinHash).toMatch(/^scrypt\$/);
+    expect(verifyRecoveryPin("2580", pinHash)).toBe(true);
+    expect(verifyRecoveryPin("9999", pinHash)).toBe(false);
+    expect(verifyRecoveryPin("2580", "invalid-format")).toBe(false);
+
+    const code = generateRecoveryCode();
+    expect(code).toMatch(/^RC-[A-Z0-9]{4}-[A-Z0-9]{4}$/);
+    expect(normalizeRecoveryCode(`  ${code.toLowerCase()} `)).toMatch(/^RC[A-Z0-9]{8}$/);
+
+    const payload = { sid: "sess-1", tok: "tok-1", pid: "prog-1", tv: 2 };
+    const sealed = sealCookiePayload(payload);
+    expect(unsealCookiePayload<typeof payload>(sealed)).toEqual(payload);
+    expect(unsealCookiePayload(`${sealed}tampered`)).toBeNull();
+
+    const topic1 = buildCardRealtimeTopic("11111111-1111-4111-8111-111111111111");
+    const topic2 = buildCardRealtimeTopic("22222222-2222-4222-8222-222222222222");
+    expect(topic1).toMatch(/^card-updates-[0-9a-f]{32}$/);
+    expect(topic1).not.toBe(topic2);
+  });
+
+  it("validates enrollment PINs, recovery payloads, card security actions, and cooldown rules", () => {
+    const offerParsed = loyaltyOfferConfigSchema.safeParse({
+      programName: "Coffee Club",
+      offerTitle: "Buy 8 get 1",
+      rewardTitle: "Free Espresso",
+      rewardDescription: "Valid any day",
+      requiredVisits: 8,
+      stampsPerVisit: 1,
+      minimumPurchaseAmount: null,
+      rewardExpirationDays: 90,
+      visitCooldownMinutes: 60,
+    });
+    expect(offerParsed.success).toBe(true);
+    if (offerParsed.success) {
+      expect(offerParsed.data.visitCooldownMinutes).toBe(60);
+    }
+
+    const enrollOk = customerEnrollmentSchema.safeParse({
+      slug: "mood-coffee",
+      firstName: "Sara",
+      lastName: "Hassan",
+      phone: "01012345678",
+      recoveryPin: "1234",
+      privacyConsent: true,
+    });
+    expect(enrollOk.success).toBe(true);
+
+    const enrollBadPin = customerEnrollmentSchema.safeParse({
+      slug: "mood-coffee",
+      firstName: "Sara",
+      phone: "01012345678",
+      recoveryPin: "12",
+      privacyConsent: true,
+    });
+    expect(enrollBadPin.success).toBe(false);
+
+    expect(
+      customerRecoverySchema.safeParse({
+        slug: "mood-coffee",
+        phone: "01012345678",
+      }).success,
+    ).toBe(false);
+
+    expect(
+      customerRecoverySchema.safeParse({
+        slug: "mood-coffee",
+        phone: "01012345678",
+        pin: "1234",
+      }).success,
+    ).toBe(true);
+
+    expect(
+      cardSecurityActionSchema.safeParse({
+        token: "a".repeat(32),
+        action: "rotate_link",
+      }).success,
+    ).toBe(true);
+  });
+
+  it("validates SaaS payment-gated onboarding schemas and HMAC webhook signatures", () => {
+    expect(
+      merchantApplicationSchema.safeParse({
+        businessName: "Cairo Roasters",
+        ownerName: "Khaled Ali",
+        email: "khaled@roasters.eg",
+        phone: "01012345678",
+        businessCategory: "coffee_shop",
+        planCode: "starter",
+      }).success,
+    ).toBe(true);
+
+    expect(
+      paymentRequestSchema.safeParse({
+        purpose: "INITIAL_SUBSCRIPTION",
+        applicationId: "11111111-1111-4111-8111-111111111111",
+        planCode: "starter",
+        senderName: "Khaled Ali",
+        transactionReference: "IPN-99887766",
+        transferDate: "2026-12-08",
+      }).success,
+    ).toBe(true);
+
+    expect(
+      adminPaymentReviewSchema.safeParse({
+        paymentRequestId: "11111111-1111-4111-8111-111111111111",
+        decision: "REJECT",
+        reason: "Unclear screenshot",
+      }).success,
+    ).toBe(true);
+
+    const payload = JSON.stringify({ event_type: "payment.submitted", id: "pr-1" });
+    const ts = String(Math.floor(Date.now() / 1000));
+    const secret = "internal-hmac-test-secret";
+    const sig = signWebhookPayload(secret, ts, payload);
+    expect(verifyWebhookSignature(secret, ts, payload, sig)).toBe(true);
+    expect(verifyWebhookSignature(secret, ts, payload, "sha256=deadbeef")).toBe(false);
   });
 });

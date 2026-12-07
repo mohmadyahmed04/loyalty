@@ -29,7 +29,7 @@ export function NewCardClient({
       setError(res.error);
       return;
     }
-    router.push(`/dashboard/cards/${res.programId}/editor`);
+    router.push(`/merchant/cards/${res.programId}/editor`);
   }
 
   return (

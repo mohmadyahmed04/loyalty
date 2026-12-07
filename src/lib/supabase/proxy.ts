@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { getSupabasePublicEnv } from "@/lib/supabase/env";
 
-const AUTH_PROTECTED_PREFIXES = ["/dashboard", "/onboarding", "/scanner", "/admin"];
+const AUTH_PROTECTED_PREFIXES = ["/merchant", "/dashboard", "/onboarding", "/scanner", "/admin"];
 
 export async function updateSession(request: NextRequest) {
   let response = NextResponse.next({

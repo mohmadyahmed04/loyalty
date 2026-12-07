@@ -1,8 +1,35 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { z } from "zod";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { requirePlatformAdmin } from "@/lib/auth/session";
+import { getAppBaseUrl } from "@/lib/supabase/env";
+import {
+  adminPaymentReviewSchema,
+  adminPlanUpsertSchema,
+  instapayConfigSchema,
+} from "@/lib/loyalty/schemas";
+import { generateOpaqueToken, sha256Hex } from "@/lib/security/tokens";
+import {
+  enqueueWebhookEvent,
+  runSubscriptionLifecycleSweepSafe,
+} from "@/lib/webhooks/dispatcher";
+
+function revalidateAdminPaths() {
+  revalidatePath("/admin");
+  revalidatePath("/admin/applications");
+  revalidatePath("/admin/payments");
+  revalidatePath("/admin/merchants");
+  revalidatePath("/admin/organizations");
+  revalidatePath("/admin/subscriptions");
+  revalidatePath("/admin/plans");
+  revalidatePath("/admin/analytics");
+  revalidatePath("/admin/audit-logs");
+  revalidatePath("/admin/settings");
+  revalidatePath("/merchant/subscription");
+}
 
 export async function adminSetOrganizationStatusAction(
   organizationId: string,
@@ -19,14 +46,19 @@ export async function adminSetOrganizationStatusAction(
     return { ok: false as const, error: error.message };
   }
 
-  revalidatePath("/admin");
-  revalidatePath("/admin/organizations");
+  revalidateAdminPaths();
   return { ok: true as const };
 }
 
 export async function adminUpdateSubscriptionAction(input: {
   organizationId: string;
-  status: "TRIAL" | "ACTIVE" | "EXPIRED" | "SUSPENDED";
+  status:
+    | "PENDING_ACTIVATION"
+    | "ACTIVE"
+    | "EXPIRED"
+    | "SUSPENDED"
+    | "CANCELLED"
+    | "TRIAL";
   planCode: string;
   periodDays: number;
 }) {
@@ -43,8 +75,7 @@ export async function adminUpdateSubscriptionAction(input: {
     return { ok: false as const, error: error.message };
   }
 
-  revalidatePath("/admin");
-  revalidatePath("/admin/subscriptions");
+  revalidateAdminPaths();
   return { ok: true as const };
 }
 
@@ -73,4 +104,276 @@ export async function adminToggleTemplateActiveAction(templateId: string, isActi
   revalidatePath("/admin/templates");
   revalidatePath("/templates");
   return { ok: true as const };
+}
+
+export async function adminReviewPaymentRequestAction(input: unknown) {
+  await requirePlatformAdmin();
+  const parsed = adminPaymentReviewSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      ok: false as const,
+      error: parsed.error.issues[0]?.message || "Invalid review payload",
+    };
+  }
+
+  const supabase = await createSupabaseServerClient();
+
+  if (parsed.data.decision === "APPROVE") {
+    const rawInviteToken = generateOpaqueToken(28);
+    const inviteDigest = sha256Hex(rawInviteToken);
+
+    const { data, error } = await supabase.rpc("admin_approve_payment_request", {
+      p_payment_request_id: parsed.data.paymentRequestId,
+      p_invitation_token_digest: inviteDigest,
+      p_note: parsed.data.reason || null,
+    });
+
+    if (error || !data) {
+      const msg = error?.message || "";
+      if (msg.includes("DUPLICATE_TRANSACTION_REFERENCE")) {
+        return {
+          ok: false as const,
+          error:
+            "Cannot approve: this bank transaction reference has already been verified for another payment.",
+        };
+      }
+      return { ok: false as const, error: msg || "Payment approval failed." };
+    }
+
+    const res = data as {
+      payment_request_id: string;
+      payment_id: string;
+      purpose: string;
+      application_id?: string | null;
+      organization_id?: string | null;
+      subscription_id?: string | null;
+      invitation_id?: string | null;
+      owner_email?: string | null;
+      period_ends_at?: string | null;
+      idempotent_replay?: boolean;
+    };
+
+    if (!res.idempotent_replay) {
+      await enqueueWebhookEvent({
+        eventType: "payment.approved",
+        idempotencyKey: `payment.approved:${res.payment_id}`,
+        organizationId: res.organization_id ?? null,
+        applicationId: res.application_id ?? null,
+        payload: {
+          payment_id: res.payment_id,
+          payment_request_id: res.payment_request_id,
+          purpose: res.purpose,
+        },
+      });
+
+      if (res.purpose === "INITIAL_SUBSCRIPTION" && res.invitation_id) {
+        await enqueueWebhookEvent({
+          eventType: "merchant.invited",
+          idempotencyKey: `merchant.invited:${res.invitation_id}`,
+          applicationId: res.application_id ?? null,
+          payload: {
+            invitation_id: res.invitation_id,
+            application_id: res.application_id ?? null,
+            email: res.owner_email ?? null,
+          },
+        });
+      } else if (res.organization_id) {
+        await enqueueWebhookEvent({
+          eventType: "subscription.renewed",
+          idempotencyKey: `subscription.renewed:${res.payment_id}`,
+          organizationId: res.organization_id,
+          payload: {
+            organization_id: res.organization_id,
+            subscription_id: res.subscription_id ?? null,
+            period_ends_at: res.period_ends_at ?? null,
+          },
+        });
+      }
+    }
+
+    revalidateAdminPaths();
+    const invitationUrl =
+      res.purpose === "INITIAL_SUBSCRIPTION" && res.invitation_id && !res.idempotent_replay
+        ? `${getAppBaseUrl()}/merchant-invite/${rawInviteToken}`
+        : null;
+
+    return {
+      ok: true as const,
+      result: res,
+      invitationUrl,
+    };
+  }
+
+  if (parsed.data.decision === "REJECT") {
+    const { data, error } = await supabase.rpc("admin_reject_payment_request", {
+      p_payment_request_id: parsed.data.paymentRequestId,
+      p_reason: parsed.data.reason,
+    });
+
+    if (error || !data) {
+      return { ok: false as const, error: error?.message || "Payment rejection failed." };
+    }
+
+    await enqueueWebhookEvent({
+      eventType: "payment.rejected",
+      idempotencyKey: `payment.rejected:${parsed.data.paymentRequestId}`,
+      payload: {
+        payment_request_id: parsed.data.paymentRequestId,
+        reason: parsed.data.reason,
+      },
+    });
+
+    revalidateAdminPaths();
+    return { ok: true as const, result: data, invitationUrl: null };
+  }
+
+  const { data, error } = await supabase.rpc("admin_request_payment_correction", {
+    p_payment_request_id: parsed.data.paymentRequestId,
+    p_note: parsed.data.reason,
+  });
+
+  if (error || !data) {
+    return { ok: false as const, error: error?.message || "Could not request correction." };
+  }
+
+  revalidateAdminPaths();
+  return { ok: true as const, result: data, invitationUrl: null };
+}
+
+export async function adminReissueMerchantInvitationAction(applicationId: string) {
+  await requirePlatformAdmin();
+  if (!z.string().uuid().safeParse(applicationId).success) {
+    return { ok: false as const, error: "Invalid application ID" };
+  }
+
+  const rawInviteToken = generateOpaqueToken(28);
+  const inviteDigest = sha256Hex(rawInviteToken);
+
+  const supabase = await createSupabaseServerClient();
+  const { error } = await supabase.rpc("admin_reissue_merchant_invitation", {
+    p_application_id: applicationId,
+    p_new_token_digest: inviteDigest,
+  });
+
+  if (error) {
+    return { ok: false as const, error: error.message };
+  }
+
+  revalidateAdminPaths();
+  return {
+    ok: true as const,
+    invitationUrl: `${getAppBaseUrl()}/merchant-invite/${rawInviteToken}`,
+  };
+}
+
+export async function adminReviewLegacyMerchantAction(input: {
+  organizationId: string;
+  decision: "REQUIRE_PAYMENT_EXPIRE" | "KEEP_LEGACY_TRIAL_UNTIL_END";
+  note?: string;
+}) {
+  await requirePlatformAdmin();
+  if (!z.string().uuid().safeParse(input.organizationId).success) {
+    return { ok: false as const, error: "Invalid organization ID" };
+  }
+
+  const supabase = await createSupabaseServerClient();
+  const { error } = await supabase.rpc("admin_review_legacy_merchant", {
+    p_organization_id: input.organizationId,
+    p_decision: input.decision,
+    p_note: input.note?.trim() || null,
+  });
+
+  if (error) {
+    return { ok: false as const, error: error.message };
+  }
+
+  revalidateAdminPaths();
+  return { ok: true as const };
+}
+
+export async function adminUpsertPlanAction(input: unknown) {
+  const auth = await requirePlatformAdmin();
+  const parsed = adminPlanUpsertSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false as const, error: parsed.error.issues[0]?.message || "Invalid plan input" };
+  }
+
+  const supabase = await createSupabaseServerClient();
+  const { error } = await supabase.from("plans").upsert(
+    {
+      code: parsed.data.code.toLowerCase(),
+      name: parsed.data.name,
+      name_ar: parsed.data.nameAr,
+      price_egp: parsed.data.priceEgp,
+      currency: "EGP",
+      billing_period_months: parsed.data.billingPeriodMonths,
+      max_loyalty_programs: parsed.data.maxLoyaltyPrograms,
+      max_branches: parsed.data.maxBranches,
+      is_active: parsed.data.isActive,
+      is_public: parsed.data.isPublic,
+    },
+    { onConflict: "code" },
+  );
+
+  if (error) {
+    return { ok: false as const, error: error.message };
+  }
+
+  await supabase.from("audit_logs").insert({
+    actor_user_id: auth.user.id,
+    actor_role: "PLATFORM_ADMIN",
+    action: "ADMIN_PLAN_UPSERTED",
+    target_type: "plan",
+    metadata: {
+      code: parsed.data.code,
+      price_egp: parsed.data.priceEgp,
+      max_loyalty_programs: parsed.data.maxLoyaltyPrograms,
+    },
+  });
+
+  revalidatePath("/apply");
+  revalidatePath("/pricing");
+  revalidateAdminPaths();
+  return { ok: true as const };
+}
+
+export async function adminUpdateInstapayConfigAction(input: unknown) {
+  const auth = await requirePlatformAdmin();
+  const parsed = instapayConfigSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false as const, error: parsed.error.issues[0]?.message || "Invalid settings" };
+  }
+
+  const admin = createSupabaseAdminClient();
+  const { error } = await admin.from("platform_settings").upsert({
+    key: "instapay_payment_config",
+    value: parsed.data,
+    updated_by: auth.user.id,
+  });
+
+  if (error) {
+    return { ok: false as const, error: error.message };
+  }
+
+  await admin.from("audit_logs").insert({
+    actor_user_id: auth.user.id,
+    actor_role: "PLATFORM_ADMIN",
+    action: "ADMIN_INSTAPAY_SETTINGS_UPDATED",
+    target_type: "platform_settings",
+    metadata: {
+      instapay_handle: parsed.data.instapay_handle,
+      recipient_name: parsed.data.recipient_name,
+    },
+  });
+
+  revalidatePath("/apply");
+  revalidateAdminPaths();
+  return { ok: true as const };
+}
+
+export async function adminRunLifecycleSweepAction() {
+  await requirePlatformAdmin();
+  const res = await runSubscriptionLifecycleSweepSafe();
+  revalidateAdminPaths();
+  return { ok: true as const, summary: res };
 }

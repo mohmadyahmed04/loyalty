@@ -5,8 +5,11 @@ import { z } from "zod";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { requireStaffOrOwner } from "@/lib/auth/session";
 import { getAppBaseUrl } from "@/lib/supabase/env";
+import { broadcastCardUpdated } from "@/lib/security/customer-session";
 import {
+  generateRecoveryCode,
   issueNewCardCredentials,
+  normalizeRecoveryCode,
   sha256Hex,
   verifySignedQrToken,
 } from "@/lib/security/tokens";
@@ -32,6 +35,8 @@ const redeemSchema = z.object({
 export interface ResolvedLoyaltyAccountPayload {
   organization_id: string;
   loyalty_account_id: string;
+  digital_card_id?: string;
+  card_code?: string;
   program_id: string;
   program_name: string;
   program_status: string;
@@ -56,11 +61,13 @@ export interface ResolvedLoyaltyAccountPayload {
     reward_title: string;
     reward_description: string;
     minimum_purchase_amount: number | null;
+    visit_cooldown_minutes?: number;
   };
   available_rewards: Array<{
     id: string;
     reward_title: string;
     reward_description: string;
+    stamps_cost?: number;
     earned_at: string;
     expires_at: string | null;
   }>;
@@ -178,6 +185,16 @@ export async function recordVisitAction(input: unknown) {
         error: "Subscription is inactive or expired. Earning visits is paused.",
       };
     }
+    if (msg.includes("VISIT_COOLDOWN_ACTIVE")) {
+      const minsMatch = msg.match(/VISIT_COOLDOWN_ACTIVE:(\d+)/);
+      const mins = minsMatch ? minsMatch[1] : null;
+      return {
+        ok: false as const,
+        error: mins
+          ? `A visit was recently recorded. Wait ${mins} minute(s) before recording another visit.`
+          : "A visit was recently recorded for this card. Please wait before scanning again.",
+      };
+    }
     if (msg.includes("MINIMUM_PURCHASE_NOT_MET")) {
       return {
         ok: false as const,
@@ -190,27 +207,40 @@ export async function recordVisitAction(input: unknown) {
         error: "This loyalty program is currently paused or archived.",
       };
     }
+    if (msg.includes("ACTIVE_CARD_NOT_FOUND")) {
+      return {
+        ok: false as const,
+        error: "No active digital card found for this account.",
+      };
+    }
     return { ok: false as const, error: msg || "Failed to record visit." };
   }
 
-  revalidatePath("/scanner");
-  revalidatePath("/scanner/history");
-  revalidatePath("/dashboard");
-  revalidatePath("/dashboard/visits");
-  revalidatePath("/dashboard/rewards");
+  const result = data as {
+    event_id: string;
+    visit_id?: string;
+    digital_card_id?: string;
+    stamps_added: number;
+    previous_stamps: number;
+    current_stamps: number;
+    required_stamps: number;
+    total_visits: number;
+    rewards_earned_count: number;
+    idempotent_replay: boolean;
+  };
+
+  await broadcastCardUpdated(result.digital_card_id);
+
+  revalidatePath("/merchant/scanner");
+  revalidatePath("/merchant/scanner/history");
+  revalidatePath("/merchant");
+  revalidatePath("/merchant/customers");
+  revalidatePath("/merchant/visits");
+  revalidatePath("/merchant/rewards");
 
   return {
     ok: true as const,
-    result: data as {
-      event_id: string;
-      stamps_added: number;
-      previous_stamps: number;
-      current_stamps: number;
-      required_stamps: number;
-      total_visits: number;
-      rewards_earned_count: number;
-      idempotent_replay: boolean;
-    },
+    result,
   };
 }
 
@@ -230,31 +260,51 @@ export async function redeemRewardAction(input: unknown) {
 
   if (error || !data) {
     const msg = error?.message || "";
+    if (msg.includes("SUBSCRIPTION_INACTIVE")) {
+      return {
+        ok: false as const,
+        error: "Subscription is inactive or expired. Reward redemption is paused until renewal.",
+      };
+    }
     if (msg.includes("REWARD_ALREADY_REDEEMED")) {
       return { ok: false as const, error: "This reward has already been redeemed." };
     }
     if (msg.includes("REWARD_EXPIRED")) {
       return { ok: false as const, error: "This reward has expired." };
     }
+    if (msg.includes("INSUFFICIENT_STAMPS_FOR_REWARD")) {
+      return {
+        ok: false as const,
+        error: "Customer does not have enough stamps in the current balance to redeem this reward.",
+      };
+    }
     return { ok: false as const, error: msg || "Failed to redeem reward." };
   }
 
-  revalidatePath("/scanner");
-  revalidatePath("/scanner/history");
-  revalidatePath("/dashboard");
-  revalidatePath("/dashboard/rewards");
-  revalidatePath("/dashboard/visits");
+  const result = data as {
+    event_id: string;
+    reward_id: string;
+    digital_card_id?: string;
+    reward_title: string;
+    status: string;
+    stamps_deducted?: number;
+    current_stamps: number;
+    total_visits?: number;
+    idempotent_replay: boolean;
+  };
+
+  await broadcastCardUpdated(result.digital_card_id);
+
+  revalidatePath("/merchant/scanner");
+  revalidatePath("/merchant/scanner/history");
+  revalidatePath("/merchant");
+  revalidatePath("/merchant/customers");
+  revalidatePath("/merchant/rewards");
+  revalidatePath("/merchant/visits");
 
   return {
     ok: true as const,
-    result: data as {
-      event_id: string;
-      reward_id: string;
-      reward_title: string;
-      status: string;
-      current_stamps: number;
-      idempotent_replay: boolean;
-    },
+    result,
   };
 }
 
@@ -266,7 +316,7 @@ export async function reissueCustomerCardAction(loyaltyAccountId: string) {
 
   const creds = issueNewCardCredentials();
   const supabase = await createSupabaseServerClient();
-  const { error } = await supabase.rpc("reissue_digital_card", {
+  const { data, error } = await supabase.rpc("reissue_digital_card", {
     p_loyalty_account_id: loyaltyAccountId,
     p_access_token_digest: creds.accessTokenDigest,
     p_scan_token_digest: creds.scanTokenDigest,
@@ -277,8 +327,52 @@ export async function reissueCustomerCardAction(loyaltyAccountId: string) {
     return { ok: false as const, error: error.message };
   }
 
+  const reissued = data as {
+    digital_card_id?: string;
+    card_code?: string;
+    token_version?: number;
+  } | null;
+
+  await broadcastCardUpdated(reissued?.digital_card_id);
+
+  revalidatePath("/merchant/scanner");
+  revalidatePath("/merchant/customers");
+
   return {
     ok: true as const,
     cardUrl: `${getAppBaseUrl()}/card/${creds.rawAccessToken}`,
+    cardCode: reissued?.card_code || creds.cardCode,
+  };
+}
+
+export async function createStaffRecoveryCodeAction(loyaltyAccountId: string) {
+  await requireStaffOrOwner();
+  if (!z.string().uuid().safeParse(loyaltyAccountId).success) {
+    return { ok: false as const, error: "Invalid account ID." };
+  }
+
+  const recoveryCode = generateRecoveryCode();
+  const codeDigest = sha256Hex(normalizeRecoveryCode(recoveryCode));
+  const supabase = await createSupabaseServerClient();
+
+  const { data, error } = await supabase.rpc("create_staff_recovery_code", {
+    p_loyalty_account_id: loyaltyAccountId,
+    p_code_digest: codeDigest,
+  });
+
+  if (error || !data) {
+    const msg = error?.message || "";
+    if (msg.includes("FORBIDDEN_TENANT_ACCESS") || msg.includes("ACCOUNT_NOT_FOUND")) {
+      return { ok: false as const, error: "Account not found for your business." };
+    }
+    return { ok: false as const, error: msg || "Failed to generate recovery code." };
+  }
+
+  revalidatePath("/merchant/customers");
+
+  return {
+    ok: true as const,
+    recoveryCode,
+    expiresAt: (data as { expires_at: string }).expires_at,
   };
 }

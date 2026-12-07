@@ -122,15 +122,15 @@ export function PublishSuccessView({
               </Link>
             </Button>
             <Button asChild variant="outline" size="sm">
-              <Link href="/scanner">
+              <Link href="/merchant/scanner">
                 <ScanLine className="h-4 w-4" />
                 {isAr ? "فتح الماسح" : "Open Scanner"}
               </Link>
             </Button>
             <Button asChild variant="primary" size="sm">
-              <Link href="/dashboard">
+              <Link href="/merchant">
                 <LayoutDashboard className="h-4 w-4" />
-                {isAr ? "لوحة التحكم" : "Go to Dashboard"}
+                {isAr ? "لوحة التاجر" : "Go to Portal"}
               </Link>
             </Button>
           </div>

@@ -2,7 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { requireMerchantOwner, requireAuthenticatedUser } from "@/lib/auth/session";
+import {
+  isSubscriptionActiveOrTrial,
+  requireMerchantOwner,
+  requireAuthenticatedUser,
+} from "@/lib/auth/session";
 import {
   businessIdentitySchema,
   cardDesignConfigSchema,
@@ -14,6 +18,19 @@ import { normalizePhoneNumber } from "@/lib/security/phone";
 import { generateOpaqueToken, sha256Hex } from "@/lib/security/tokens";
 import { slugifyText } from "@/lib/utils";
 import { getAppBaseUrl } from "@/lib/supabase/env";
+
+function mapProgramError(errorMessage: string | undefined, fallback: string): string {
+  const msg = errorMessage || "";
+  if (msg.includes("PROGRAM_LIMIT_REACHED")) {
+    const match = msg.match(/PROGRAM_LIMIT_REACHED:(\d+)/);
+    const limit = match ? match[1] : "1";
+    return `Your current subscription plan allows up to ${limit} active loyalty program(s).`;
+  }
+  if (msg.includes("SUBSCRIPTION_INACTIVE")) {
+    return "Your subscription is inactive or expired. Please renew via InstaPay to create or publish loyalty programs.";
+  }
+  return msg || fallback;
+}
 
 export async function createOrganizationAction(input: unknown) {
   await requireAuthenticatedUser();
@@ -46,11 +63,18 @@ export async function createOrganizationAction(input: unknown) {
   });
 
   if (error || !data) {
-    return { ok: false as const, error: error?.message || "Failed to create business profile" };
+    const msg = error?.message || "";
+    if (msg.includes("PAYMENT_APPROVAL_REQUIRED")) {
+      return {
+        ok: false as const,
+        error: "Merchant account creation requires payment verification and an approved invitation.",
+      };
+    }
+    return { ok: false as const, error: msg || "Failed to create business profile" };
   }
 
-  revalidatePath("/onboarding");
-  revalidatePath("/dashboard");
+  revalidatePath("/merchant/onboarding");
+  revalidatePath("/merchant");
   return {
     ok: true as const,
     organizationId: data.organization_id as string,
@@ -94,26 +118,24 @@ export async function createProgramDraftAction(input: {
     return { ok: false as const, error: parsedOffer.error.issues[0]?.message || "Invalid offer config" };
   }
 
-  const { data, error } = await supabase
-    .from("loyalty_programs")
-    .insert({
-      organization_id: auth.membership.organizationId,
-      template_id: dbTemplate?.id ?? null,
-      name: parsedOffer.data.programName,
-      status: "DRAFT",
-      draft_design_config: parsedDesign.data,
-      draft_offer_config: parsedOffer.data,
-    })
-    .select("id")
-    .single();
+  // Enforces subscription status & Starter plan max_loyalty_programs = 1 atomically inside PostgreSQL
+  const { data, error } = await supabase.rpc("create_loyalty_program_for_org", {
+    p_template_id: dbTemplate?.id ?? null,
+    p_name: parsedOffer.data.programName,
+    p_draft_design_config: parsedDesign.data,
+    p_draft_offer_config: parsedOffer.data,
+  });
 
   if (error || !data) {
-    return { ok: false as const, error: error?.message || "Could not create loyalty card draft" };
+    return {
+      ok: false as const,
+      error: mapProgramError(error?.message, "Could not create loyalty card draft"),
+    };
   }
 
-  revalidatePath("/dashboard");
-  revalidatePath("/dashboard/cards");
-  return { ok: true as const, programId: data.id as string };
+  revalidatePath("/merchant");
+  revalidatePath("/merchant/cards");
+  return { ok: true as const, programId: (data as { program_id: string }).program_id };
 }
 
 export async function saveProgramDraftAction(input: {
@@ -147,8 +169,8 @@ export async function saveProgramDraftAction(input: {
     return { ok: false as const, error: error.message };
   }
 
-  revalidatePath(`/dashboard/cards/${input.programId}/editor`);
-  revalidatePath("/dashboard/cards");
+  revalidatePath(`/merchant/cards/${input.programId}/editor`);
+  revalidatePath("/merchant/cards");
   return { ok: true as const, savedAt: new Date().toISOString() };
 }
 
@@ -172,25 +194,22 @@ export async function duplicateProgramDraftAction(programId: string) {
     programName: `${source.name} (Copy)`,
   };
 
-  const { data: created, error } = await supabase
-    .from("loyalty_programs")
-    .insert({
-      organization_id: auth.membership.organizationId,
-      template_id: source.template_id,
-      name: `${source.name} (Copy)`,
-      status: "DRAFT",
-      draft_design_config: source.draft_design_config,
-      draft_offer_config: clonedOffer,
-    })
-    .select("id")
-    .single();
+  const { data: created, error } = await supabase.rpc("create_loyalty_program_for_org", {
+    p_template_id: source.template_id ?? null,
+    p_name: `${source.name} (Copy)`,
+    p_draft_design_config: source.draft_design_config,
+    p_draft_offer_config: clonedOffer,
+  });
 
   if (error || !created) {
-    return { ok: false as const, error: error?.message || "Failed to duplicate draft" };
+    return {
+      ok: false as const,
+      error: mapProgramError(error?.message, "Failed to duplicate draft"),
+    };
   }
 
-  revalidatePath("/dashboard/cards");
-  return { ok: true as const, programId: created.id as string };
+  revalidatePath("/merchant/cards");
+  return { ok: true as const, programId: (created as { program_id: string }).program_id };
 }
 
 export async function publishProgramAction(input: {
@@ -215,15 +234,18 @@ export async function publishProgramAction(input: {
   });
 
   if (error || !data) {
-    return { ok: false as const, error: error?.message || "Failed to publish loyalty program" };
+    return {
+      ok: false as const,
+      error: mapProgramError(error?.message, "Failed to publish loyalty program"),
+    };
   }
 
   const publicSlug = data.public_slug as string;
   const enrollmentUrl = `${getAppBaseUrl()}/join/${publicSlug}`;
 
-  revalidatePath("/dashboard");
-  revalidatePath("/dashboard/cards");
-  revalidatePath(`/dashboard/cards/${input.programId}/editor`);
+  revalidatePath("/merchant");
+  revalidatePath("/merchant/cards");
+  revalidatePath(`/merchant/cards/${input.programId}/editor`);
 
   return {
     ok: true as const,
@@ -248,11 +270,11 @@ export async function setProgramStatusAction(
   });
 
   if (error) {
-    return { ok: false as const, error: error.message };
+    return { ok: false as const, error: mapProgramError(error.message, error.message) };
   }
 
-  revalidatePath("/dashboard");
-  revalidatePath("/dashboard/cards");
+  revalidatePath("/merchant");
+  revalidatePath("/merchant/cards");
   return { ok: true as const, status: data?.status as string };
 }
 
@@ -290,8 +312,8 @@ export async function updateOrganizationSettingsAction(input: unknown) {
     return { ok: false as const, error: error.message };
   }
 
-  revalidatePath("/dashboard");
-  revalidatePath("/dashboard/settings");
+  revalidatePath("/merchant");
+  revalidatePath("/merchant/settings");
   return { ok: true as const };
 }
 
@@ -299,6 +321,17 @@ export async function createBranchAction(input: { name: string; address?: string
   const auth = await requireMerchantOwner();
   if (!input.name || input.name.trim().length < 2) {
     return { ok: false as const, error: "Branch name is required" };
+  }
+
+  const supabase = await createSupabaseServerClient();
+  const { data: sub } = await supabase
+    .from("subscriptions")
+    .select("status, trial_ends_at, current_period_ends_at")
+    .eq("organization_id", auth.membership.organizationId)
+    .maybeSingle();
+
+  if (!isSubscriptionActiveOrTrial(sub)) {
+    return { ok: false as const, error: "Active subscription required to add branches." };
   }
 
   let phoneE164: string | null = null;
@@ -310,7 +343,6 @@ export async function createBranchAction(input: { name: string; address?: string
     phoneE164 = norm.e164;
   }
 
-  const supabase = await createSupabaseServerClient();
   const { error } = await supabase.from("branches").insert({
     organization_id: auth.membership.organizationId,
     name: input.name.trim(),
@@ -324,7 +356,7 @@ export async function createBranchAction(input: { name: string; address?: string
     return { ok: false as const, error: error.message };
   }
 
-  revalidatePath("/dashboard/settings");
+  revalidatePath("/merchant/settings");
   return { ok: true as const };
 }
 
@@ -340,6 +372,16 @@ export async function inviteStaffAction(input: unknown) {
   const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
 
   const supabase = await createSupabaseServerClient();
+  const { data: sub } = await supabase
+    .from("subscriptions")
+    .select("status, trial_ends_at, current_period_ends_at")
+    .eq("organization_id", auth.membership.organizationId)
+    .maybeSingle();
+
+  if (!isSubscriptionActiveOrTrial(sub)) {
+    return { ok: false as const, error: "Active subscription required to invite staff members." };
+  }
+
   const { error } = await supabase.from("staff_invitations").insert({
     organization_id: auth.membership.organizationId,
     branch_id: parsed.data.branchId || auth.membership.defaultBranchId || null,
@@ -355,7 +397,7 @@ export async function inviteStaffAction(input: unknown) {
     return { ok: false as const, error: error.message };
   }
 
-  revalidatePath("/dashboard/staff");
+  revalidatePath("/merchant/staff");
   return {
     ok: true as const,
     inviteUrl: `${getAppBaseUrl()}/invite/${rawToken}`,
@@ -374,7 +416,7 @@ export async function revokeStaffInvitationAction(invitationId: string) {
   if (error) {
     return { ok: false as const, error: error.message };
   }
-  revalidatePath("/dashboard/staff");
+  revalidatePath("/merchant/staff");
   return { ok: true as const };
 }
 
@@ -394,7 +436,7 @@ export async function updateStaffMembershipStatusAction(
   if (error) {
     return { ok: false as const, error: error.message };
   }
-  revalidatePath("/dashboard/staff");
+  revalidatePath("/merchant/staff");
   return { ok: true as const };
 }
 
@@ -408,7 +450,7 @@ export async function anonymizeCustomerAction(customerId: string) {
   if (error) {
     return { ok: false as const, error: error.message };
   }
-  revalidatePath("/dashboard/customers");
-  revalidatePath(`/dashboard/customers/${customerId}`);
+  revalidatePath("/merchant/customers");
+  revalidatePath(`/merchant/customers/${customerId}`);
   return { ok: true as const };
 }

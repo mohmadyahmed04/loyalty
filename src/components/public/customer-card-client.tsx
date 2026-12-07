@@ -5,18 +5,27 @@ import { useRouter } from "next/navigation";
 import {
   BookmarkPlus,
   Check,
+  CheckCircle2,
   Copy,
+  Download,
   Gift,
   History,
+  KeyRound,
+  Lock,
   MapPin,
   Phone,
   RefreshCw,
+  Share2,
+  ShieldCheck,
   Sparkles,
+  Wifi,
 } from "lucide-react";
 import type { CardDesignConfig } from "@/lib/loyalty/types";
+import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { LoyaltyCardPreview } from "@/components/loyalty/loyalty-card-preview";
 import { Button } from "@/components/ui/button";
 import { Badge, Card } from "@/components/ui/card";
+import { Input, Label } from "@/components/ui/input";
 import { formatDateTime, formatShortDate } from "@/lib/utils";
 
 interface BeforeInstallPromptEvent extends Event {
@@ -24,70 +33,157 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 }
 
-interface CustomerCardClientProps {
-  cardData: {
-    card: {
-      id: string;
-      channel: string;
-      card_code: string;
-      last_viewed_at: string;
-    };
-    customer: {
-      first_name: string;
-      status: string;
-    };
-    organization: {
-      name: string;
-      logo_url: string | null;
-      address: string | null;
-      phone_e164: string | null;
-      preferred_language: "en" | "ar";
-    };
-    version: {
-      program_name: string;
-      offer_title: string;
-      reward_title: string;
-      reward_description: string;
-      required_stamps: number;
-      terms_and_conditions: string;
-      design_config: CardDesignConfig;
-    };
-    account: {
-      current_stamps: number;
-      lifetime_stamps: number;
-      total_visits: number;
-      last_visit_at: string | null;
-    };
-    subscription_operational: boolean;
-    rewards: Array<{
-      id: string;
-      reward_title: string;
-      reward_description: string;
-      status: "AVAILABLE" | "REDEEMED" | "EXPIRED" | "VOIDED";
-      earned_at: string;
-      expires_at: string | null;
-      redeemed_at: string | null;
-    }>;
-    history: Array<{
-      id: string;
-      entry_type: string;
-      stamps_delta: number;
-      balance_after: number;
-      created_at: string;
-    }>;
+export interface CustomerCardPayload {
+  card: {
+    id: string;
+    channel: string;
+    card_code: string;
+    token_version?: number;
+    last_viewed_at: string;
   };
-  qrImageDataUrl: string;
+  customer: {
+    id?: string;
+    first_name: string;
+    last_name?: string | null;
+    status: string;
+  };
+  organization: {
+    name: string;
+    logo_url: string | null;
+    address: string | null;
+    phone_e164: string | null;
+    preferred_language: "en" | "ar";
+  };
+  program?: {
+    id: string;
+    status: string;
+    public_slug: string | null;
+  };
+  version: {
+    program_name: string;
+    offer_title: string;
+    reward_title: string;
+    reward_description: string;
+    required_stamps: number;
+    terms_and_conditions: string;
+    design_config: CardDesignConfig;
+  };
+  account: {
+    id?: string;
+    current_stamps: number;
+    lifetime_stamps: number;
+    total_visits: number;
+    last_visit_at: string | null;
+    status?: string;
+  };
+  has_recovery_pin?: boolean;
+  has_backup_recovery_code?: boolean;
+  subscription_operational: boolean;
+  visits?: Array<{
+    id: string;
+    stamps_awarded: number;
+    status: string;
+    visited_at: string;
+    branch_name: string | null;
+  }>;
+  rewards: Array<{
+    id: string;
+    reward_title: string;
+    reward_description: string;
+    status: "AVAILABLE" | "REDEEMED" | "EXPIRED" | "VOIDED";
+    stamps_cost?: number;
+    earned_at: string;
+    expires_at: string | null;
+    redeemed_at: string | null;
+  }>;
+  history: Array<{
+    id: string;
+    entry_type: string;
+    stamps_delta: number;
+    balance_after: number;
+    created_at: string;
+  }>;
 }
 
-export function CustomerCardClient({ cardData, qrImageDataUrl }: CustomerCardClientProps) {
+interface CustomerCardClientProps {
+  initialCardData: CustomerCardPayload;
+  qrImageDataUrl: string;
+  accessToken: string;
+  realtimeTopic: string;
+}
+
+export function CustomerCardClient({
+  initialCardData,
+  qrImageDataUrl,
+  accessToken,
+  realtimeTopic,
+}: CustomerCardClientProps) {
   const router = useRouter();
-  const locale = cardData.organization.preferred_language === "ar" ? "ar" : "en";
+  const [cardData, setCardData] = React.useState<CustomerCardPayload>(initialCardData);
+  // Default to Egyptian Arabic on the customer card, with quick toggle
+  const [locale, setLocale] = React.useState<"ar" | "en">("ar");
   const isAr = locale === "ar";
+
   const [copied, setCopied] = React.useState(false);
+  const [sharedNotice, setSharedNotice] = React.useState(false);
   const [refreshing, setRefreshing] = React.useState(false);
+  const [liveConnected, setLiveConnected] = React.useState(false);
   const [installPrompt, setInstallPrompt] = React.useState<BeforeInstallPromptEvent | null>(null);
   const [showSaveHint, setShowSaveHint] = React.useState(false);
 
+  // Security & Recovery settings
+  const [showSecurityPanel, setShowSecurityPanel] = React.useState(
+    !initialCardData.has_recovery_pin,
+  );
+  const [newPin, setNewPin] = React.useState("");
+  const [backupCode, setBackupCode] = React.useState<string | null>(null);
+  const [securityBusy, setSecurityBusy] = React.useState(false);
+  const [securityMessage, setSecurityMessage] = React.useState<string | null>(null);
+  const [securityError, setSecurityError] = React.useState<string | null>(null);
+
+  const fetchLatestCard = React.useCallback(async () => {
+    try {
+      const res = await fetch("/api/public/card/refresh", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: accessToken }),
+        cache: "no-store",
+      });
+      if (!res.ok) return;
+      const json = (await res.json()) as { cardData?: CustomerCardPayload };
+      if (json.cardData) {
+        setCardData(json.cardData);
+      }
+    } catch {
+      // Non-fatal fallback retry on next tick
+    }
+  }, [accessToken]);
+
+  // Sync persistent HttpOnly session cookie + non-sensitive UI reference on mount
+  React.useEffect(() => {
+    void fetch("/api/public/session", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token: accessToken }),
+    }).catch(() => {});
+
+    if (cardData.program?.public_slug) {
+      try {
+        window.localStorage.setItem(
+          `ls_card_ref_${cardData.program.public_slug}`,
+          JSON.stringify({
+            cardCode: cardData.card.card_code,
+            orgName: cardData.organization.name,
+            slug: cardData.program.public_slug,
+          }),
+        );
+      } catch {
+        // Ignore storage errors
+      }
+    }
+  }, [accessToken, cardData.card.card_code, cardData.organization.name, cardData.program?.public_slug]);
+
+  // PWA install prompt
   React.useEffect(() => {
     function handlePrompt(e: Event) {
       e.preventDefault();
@@ -97,12 +193,138 @@ export function CustomerCardClient({ cardData, qrImageDataUrl }: CustomerCardCli
     return () => window.removeEventListener("beforeinstallprompt", handlePrompt);
   }, []);
 
+  // Supabase Realtime broadcast subscription + secure polling/focus refetch fallback
+  React.useEffect(() => {
+    let channel: ReturnType<ReturnType<typeof createSupabaseBrowserClient>["channel"]> | null = null;
+    let supabase: ReturnType<typeof createSupabaseBrowserClient> | null = null;
+
+    try {
+      supabase = createSupabaseBrowserClient();
+      channel = supabase
+        .channel(realtimeTopic)
+        .on("broadcast", { event: "card_updated" }, () => {
+          void fetchLatestCard();
+        })
+        .subscribe((status: string) => {
+          setLiveConnected(status === "SUBSCRIBED");
+        });
+    } catch {
+      queueMicrotask(() => setLiveConnected(false));
+    }
+
+    function onVisibilityOrFocus() {
+      if (document.visibilityState === "visible") {
+        void fetchLatestCard();
+      }
+    }
+    window.addEventListener("focus", onVisibilityOrFocus);
+    document.addEventListener("visibilitychange", onVisibilityOrFocus);
+
+    const pollMs = liveConnected ? 20000 : 6000;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void fetchLatestCard();
+      }
+    }, pollMs);
+
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", onVisibilityOrFocus);
+      document.removeEventListener("visibilitychange", onVisibilityOrFocus);
+      if (supabase && channel) {
+        void supabase.removeChannel(channel);
+      }
+    };
+  }, [fetchLatestCard, liveConnected, realtimeTopic]);
+
   const availableRewards = cardData.rewards.filter((r) => r.status === "AVAILABLE");
+  const redeemedRewards = cardData.rewards.filter((r) => r.status === "REDEEMED");
+  const remainingVisits = Math.max(
+    0,
+    cardData.version.required_stamps - cardData.account.current_stamps,
+  );
+  const fullName = [cardData.customer.first_name, cardData.customer.last_name]
+    .filter(Boolean)
+    .join(" ");
 
   async function handleCopyCardLink() {
     await navigator.clipboard.writeText(window.location.href);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
+  }
+
+  async function handleShareCard() {
+    const shareUrl = window.location.href;
+    if (typeof navigator.share === "function") {
+      try {
+        await navigator.share({
+          title: `${cardData.organization.name} — ${cardData.version.program_name}`,
+          text: isAr
+            ? `بطاقة الولاء بتاعتي في ${cardData.organization.name}`
+            : `My digital loyalty card for ${cardData.organization.name}`,
+          url: shareUrl,
+        });
+        return;
+      } catch {
+        // Fallback to copy if share dismissed or unsupported
+      }
+    }
+    await navigator.clipboard.writeText(shareUrl);
+    setSharedNotice(true);
+    setTimeout(() => setSharedNotice(false), 2000);
+  }
+
+  async function handleSaveCardPass() {
+    try {
+      const canvas = document.createElement("canvas");
+      canvas.width = 720;
+      canvas.height = 920;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+
+      const design = cardData.version.design_config;
+      ctx.fillStyle = design.backgroundColor || "#0F172A";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      ctx.fillStyle = "#FFFFFF";
+      ctx.fillRect(36, 36, canvas.width - 72, canvas.height - 72);
+
+      ctx.fillStyle = "#0F172A";
+      ctx.font = "bold 36px sans-serif";
+      ctx.fillText(cardData.organization.name, 72, 112);
+
+      ctx.font = "24px sans-serif";
+      ctx.fillStyle = "#475569";
+      ctx.fillText(`${cardData.version.program_name} • ${fullName}`, 72, 158);
+      ctx.fillText(
+        `${cardData.account.current_stamps} / ${cardData.version.required_stamps} ${isAr ? "ختم" : "stamps"}`,
+        72,
+        202,
+      );
+
+      const qrImg = new Image();
+      qrImg.src = qrImageDataUrl;
+      await new Promise<void>((resolve) => {
+        qrImg.onload = () => resolve();
+        qrImg.onerror = () => resolve();
+      });
+      ctx.drawImage(qrImg, 160, 250, 400, 400);
+
+      ctx.fillStyle = "#0F172A";
+      ctx.font = "bold 28px monospace";
+      ctx.fillText(cardData.card.card_code, 185, 700);
+
+      ctx.font = "20px sans-serif";
+      ctx.fillStyle = "#64748B";
+      ctx.fillText(cardData.version.reward_title, 72, 780);
+
+      const link = document.createElement("a");
+      link.download = `loyalty-card-${cardData.card.card_code}.png`;
+      link.href = canvas.toDataURL("image/png");
+      link.click();
+    } catch {
+      setShowSaveHint(true);
+    }
   }
 
   async function handleAddToHomeScreen() {
@@ -115,10 +337,107 @@ export function CustomerCardClient({ cardData, qrImageDataUrl }: CustomerCardCli
     setShowSaveHint((prev) => !prev);
   }
 
-  function handleRefresh() {
+  async function handleRefresh() {
     setRefreshing(true);
+    await fetchLatestCard();
     router.refresh();
-    setTimeout(() => setRefreshing(false), 600);
+    setTimeout(() => setRefreshing(false), 400);
+  }
+
+  async function handleSetPin(e: React.FormEvent) {
+    e.preventDefault();
+    setSecurityError(null);
+    setSecurityMessage(null);
+    if (!/^\d{4,6}$/.test(newPin.trim())) {
+      setSecurityError(
+        isAr ? "الرمز السري لازم يكون ٤ إلى ٦ أرقام." : "PIN must be 4-6 digits.",
+      );
+      return;
+    }
+
+    setSecurityBusy(true);
+    try {
+      const res = await fetch("/api/public/card/security", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: accessToken, action: "set_pin", pin: newPin.trim() }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setSecurityError(json.error || (isAr ? "تعذر حفظ الرمز السري." : "Failed to save PIN."));
+        return;
+      }
+      setNewPin("");
+      setCardData((prev) => ({ ...prev, has_recovery_pin: true }));
+      setSecurityMessage(
+        isAr
+          ? "تم حفظ الرمز السري بنجاح! تقدر تستخدمه لاسترجاع بطاقتك على أي جهاز."
+          : "Recovery PIN saved. Use it to recover your card on any new device.",
+      );
+    } catch {
+      setSecurityError(isAr ? "حصل خطأ في الاتصال." : "Network error.");
+    } finally {
+      setSecurityBusy(false);
+    }
+  }
+
+  async function handleGenerateBackupCode() {
+    setSecurityError(null);
+    setSecurityMessage(null);
+    setSecurityBusy(true);
+    try {
+      const res = await fetch("/api/public/card/security", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: accessToken, action: "generate_backup_code" }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.backupCode) {
+        setSecurityError(json.error || (isAr ? "تعذر إنشاء رمز الاسترجاع." : "Failed."));
+        return;
+      }
+      setBackupCode(json.backupCode);
+      setCardData((prev) => ({ ...prev, has_backup_recovery_code: true }));
+      setSecurityMessage(
+        isAr
+          ? "احفظ رمز الاسترجاع ده في مكان آمن — هيظهر مرة واحدة فقط."
+          : "Save this backup code safely — it is shown only once.",
+      );
+    } catch {
+      setSecurityError(isAr ? "حصل خطأ في الاتصال." : "Network error.");
+    } finally {
+      setSecurityBusy(false);
+    }
+  }
+
+  async function handleRotateLink() {
+    const confirmed = window.confirm(
+      isAr
+        ? "هل تريد إلغاء كل الروابط القديمة وإصدار رابط خاص جديد لبطاقتك؟ رمز QR بتاعك وأختامك هيفضلوا زي ما هم."
+        : "Revoke all previous card links and rotate to a fresh private link? Your permanent QR code and stamp balance remain unchanged.",
+    );
+    if (!confirmed) return;
+
+    setSecurityError(null);
+    setSecurityMessage(null);
+    setSecurityBusy(true);
+    try {
+      const res = await fetch("/api/public/card/security", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: accessToken, action: "rotate_link" }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.cardPath) {
+        setSecurityError(json.error || (isAr ? "تعذر تجديد الرابط." : "Rotation failed."));
+        return;
+      }
+      router.replace(json.cardPath);
+    } catch {
+      setSecurityError(isAr ? "حصل خطأ في الاتصال." : "Network error.");
+    } finally {
+      setSecurityBusy(false);
+    }
   }
 
   function formatEntryLabel(type: string): string {
@@ -131,7 +450,7 @@ export function CustomerCardClient({ cardData, qrImageDataUrl }: CustomerCardCli
         case "CYCLE_RESET":
           return "اكتمال دورة الأختام";
         case "REWARD_ISSUED":
-          return "إصدار مكافأة";
+          return "فتح مكافأة جديدة";
         case "REWARD_REDEEMED":
           return "استبدال مكافأة";
         default:
@@ -161,26 +480,53 @@ export function CustomerCardClient({ cardData, qrImageDataUrl }: CustomerCardCli
     >
       <div className="w-full max-w-md space-y-5">
         {/* Top bar */}
-        <div className="flex items-center justify-between">
-          <div>
-            <p className="text-xs font-medium text-slate-500">
-              {isAr ? "بطاقة الولاء الرقمية" : "Digital Loyalty Card"}
-            </p>
-            <h1 className="text-base font-bold text-slate-900">{cardData.organization.name}</h1>
+        <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <p className="text-xs font-medium text-slate-500">
+                {isAr ? "بطاقة الولاء الدائمة" : "Permanent Loyalty Card"}
+              </p>
+              <span
+                className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-medium text-emerald-700"
+                title={liveConnected ? "Realtime connected" : "Auto-sync active"}
+              >
+                <Wifi className="h-2.5 w-2.5" />
+                {liveConnected
+                  ? isAr
+                    ? "مباشر"
+                    : "Live"
+                  : isAr
+                    ? "تحديث تلقائي"
+                    : "Sync"}
+              </span>
+            </div>
+            <h1 className="text-base font-bold text-slate-900 truncate">
+              {cardData.organization.name}
+            </h1>
           </div>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={handleRefresh}
-            disabled={refreshing}
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
-            <span>{isAr ? "تحديث" : "Refresh"}</span>
-          </Button>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setLocale((prev) => (prev === "ar" ? "en" : "ar"))}
+              className="rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-[11px] font-medium text-slate-600 hover:bg-zinc-50 cursor-pointer"
+            >
+              {isAr ? "EN" : "عربي"}
+            </button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleRefresh}
+              disabled={refreshing}
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
+              <span>{isAr ? "تحديث" : "Refresh"}</span>
+            </Button>
+          </div>
         </div>
 
-        {/* Main Branded Card with Cashier QR */}
+        {/* Main Branded Card with Permanent Cashier QR */}
         <LoyaltyCardPreview
           design={{
             ...cardData.version.design_config,
@@ -196,42 +542,95 @@ export function CustomerCardClient({ cardData, qrImageDataUrl }: CustomerCardCli
           }}
           filledStamps={cardData.account.current_stamps}
           availableRewardsCount={availableRewards.length}
-          customerFirstName={cardData.customer.first_name}
+          customerFirstName={fullName}
           qrImageDataUrl={qrImageDataUrl}
           cardCode={cardData.card.card_code}
           locale={locale}
         />
 
-        {/* Quick Save Actions */}
+        {/* Permanent Membership Identity Strip */}
+        <Card className="p-3.5 bg-white flex items-center justify-between gap-2 text-xs">
+          <div className="space-y-0.5 min-w-0">
+            <p className="text-[11px] text-slate-500">
+              {isAr ? "كود البطاقة الدائم" : "Permanent QR Card ID"}
+            </p>
+            <p className="font-mono font-bold text-slate-900 truncate" dir="ltr">
+              {cardData.card.card_code}
+            </p>
+          </div>
+          <Badge variant={cardData.account.status === "SUSPENDED" ? "neutral" : "success"}>
+            {cardData.account.status === "SUSPENDED"
+              ? isAr
+                ? "موقوفة"
+                : "Suspended"
+              : isAr
+                ? "نشطة"
+                : "Active"}
+          </Badge>
+        </Card>
+
+        {/* Quick Save & Share Actions */}
         <div className="grid grid-cols-2 gap-2.5">
+          <Button type="button" variant="primary" onClick={handleSaveCardPass}>
+            <Download className="h-4 w-4" />
+            <span>{isAr ? "حفظ البطاقة" : "Save My Card"}</span>
+          </Button>
           <Button type="button" variant="outline" onClick={handleCopyCardLink}>
             {copied ? <Check className="h-4 w-4 text-emerald-600" /> : <Copy className="h-4 w-4" />}
             <span>{copied ? (isAr ? "تم النسخ" : "Copied") : isAr ? "نسخ رابط البطاقة" : "Copy Card Link"}</span>
           </Button>
+          <Button type="button" variant="outline" onClick={handleShareCard}>
+            <Share2 className="h-4 w-4" />
+            <span>
+              {sharedNotice
+                ? isAr
+                  ? "تم نسخ الرابط"
+                  : "Link Copied"
+                : isAr
+                  ? "مشاركة البطاقة"
+                  : "Share Card Link"}
+            </span>
+          </Button>
           <Button type="button" variant="outline" onClick={handleAddToHomeScreen}>
             <BookmarkPlus className="h-4 w-4" />
-            <span>{isAr ? "حفظ للشاشة الرئيسية" : "Save to Home Screen"}</span>
+            <span>{isAr ? "إضافة للشاشة الرئيسية" : "Add to Home Screen"}</span>
           </Button>
         </div>
 
         {showSaveHint && (
-          <Card className="p-3.5 text-xs text-slate-600 bg-indigo-50/50 border-indigo-200">
-            {isAr
-              ? "لحفظ بطاقتك، اضغط على زر المشاركة في المتصفح ثم اختر «إضافة إلى الشاشة الرئيسية» أو احفظ الرابط في المفضلة."
-              : "To save this card on your phone, open your browser menu (Share on iOS or Menu on Android) and tap “Add to Home Screen” or bookmark this link."}
+          <Card className="p-3.5 text-xs text-slate-700 bg-indigo-50/70 border-indigo-200 space-y-1.5 leading-relaxed">
+            <p className="font-semibold text-indigo-950">
+              {isAr ? "إضافة البطاقة للشاشة الرئيسية:" : "Add Card to Home Screen:"}
+            </p>
+            <p>
+              {isAr
+                ? "• على iPhone (Safari): اضغط أيقونة المشاركة (المربع والسهم لأعلى) ثم اختر «إضافة إلى الشاشة الرئيسية»."
+                : "• iPhone (Safari): Tap Share then “Add to Home Screen”."}
+            </p>
+            <p>
+              {isAr
+                ? "• على Android (Chrome): افتح القائمة (⋮) ثم اختر «إضافة إلى الشاشة الرئيسية» أو «تثبيت التطبيق»."
+                : "• Android (Chrome): Open menu (⋮) and tap “Add to Home Screen”."}
+            </p>
           </Card>
         )}
 
         {/* Stats Strip */}
-        <div className="grid grid-cols-3 gap-2.5">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
           <Card className="p-3 text-center">
-            <p className="text-[11px] text-slate-500">{isAr ? "الأختام" : "Stamps"}</p>
+            <p className="text-[11px] text-slate-500">{isAr ? "الرصيد الحالي" : "Current Stamps"}</p>
             <p className="mt-0.5 text-base font-bold text-slate-900">
               {cardData.account.current_stamps} / {cardData.version.required_stamps}
             </p>
           </Card>
           <Card className="p-3 text-center">
-            <p className="text-[11px] text-slate-500">{isAr ? "الزيارات" : "Total Visits"}</p>
+            <p className="text-[11px] text-slate-500">{isAr ? "باقي للمكافأة" : "Remaining"}</p>
+            <p className="mt-0.5 text-base font-bold text-indigo-600">
+              {remainingVisits}
+            </p>
+          </Card>
+          <Card className="p-3 text-center">
+            <p className="text-[11px] text-slate-500">{isAr ? "إجمالي الزيارات" : "Lifetime Visits"}</p>
             <p className="mt-0.5 text-base font-bold text-slate-900">
               {cardData.account.total_visits}
             </p>
@@ -259,10 +658,10 @@ export function CustomerCardClient({ cardData, qrImageDataUrl }: CustomerCardCli
           </div>
 
           {availableRewards.length === 0 ? (
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-500 leading-relaxed">
               {isAr
-                ? `اجمع ${Math.max(0, cardData.version.required_stamps - cardData.account.current_stamps)} أختام إضافية لفتح مكافأتك القادمة.`
-                : `Collect ${Math.max(0, cardData.version.required_stamps - cardData.account.current_stamps)} more stamp(s) to unlock ${cardData.version.reward_title}.`}
+                ? `فاضلك ${remainingVisits} زيارة عشان تفتح مكافأتك (${cardData.version.reward_title}).`
+                : `Collect ${remainingVisits} more stamp(s) to unlock ${cardData.version.reward_title}.`}
             </p>
           ) : (
             <div className="space-y-2.5">
@@ -284,30 +683,75 @@ export function CustomerCardClient({ cardData, qrImageDataUrl }: CustomerCardCli
                       </p>
                     )}
                   </div>
-                  <Badge variant="success">{isAr ? "جاهزة" : "Ready"}</Badge>
+                  <Badge variant="success">{isAr ? "جاهزة للاستبدال" : "Ready"}</Badge>
                 </div>
               ))}
               <p className="text-[11px] text-slate-500">
                 {isAr
-                  ? "أظهر رمز QR للكاشير لاستبدال المكافأة."
+                  ? "ورّي رمز QR اللي فوق للكاشير عشان تستبدل المكافأة فوراً."
                   : "Show your QR code above to the cashier to redeem at checkout."}
               </p>
             </div>
           )}
+
+          {redeemedRewards.length > 0 && (
+            <div className="border-t border-zinc-100 pt-3 space-y-2">
+              <p className="text-xs font-semibold text-slate-700">
+                {isAr ? "سجل المكافآت المستبدلة" : "Redeemed Rewards History"}
+              </p>
+              <div className="space-y-1.5">
+                {redeemedRewards.slice(0, 5).map((rw) => (
+                  <div key={rw.id} className="flex items-center justify-between text-xs text-slate-600">
+                    <span className="flex items-center gap-1.5">
+                      <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                      {rw.reward_title}
+                    </span>
+                    <span className="text-[11px] text-slate-400">
+                      {formatShortDate(rw.redeemed_at || rw.earned_at, locale)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </Card>
 
-        {/* Transaction History */}
+        {/* Visit History & Ledger */}
         <Card className="p-5 space-y-3">
           <div className="flex items-center gap-2">
             <History className="h-4 w-4 text-slate-500" />
             <h2 className="text-sm font-semibold text-slate-900">
-              {isAr ? "سجل النشاط" : "Recent Activity"}
+              {isAr ? "سجل الزيارات والنشاط" : "Visit & Activity History"}
             </h2>
           </div>
 
+          {cardData.visits && cardData.visits.length > 0 && (
+            <div className="space-y-1.5">
+              <p className="text-[11px] font-semibold text-slate-500">
+                {isAr ? "الزيارات المؤكدة" : "Confirmed Visits"}
+              </p>
+              <div className="divide-y divide-zinc-100 rounded-xl border border-zinc-100 px-3">
+                {cardData.visits.slice(0, 10).map((v) => (
+                  <div key={v.id} className="flex items-center justify-between py-2 text-xs">
+                    <div>
+                      <p className="font-medium text-slate-800">
+                        {isAr ? "زيارة مؤكدة" : "Confirmed Visit"}
+                        {v.branch_name ? ` • ${v.branch_name}` : ""}
+                      </p>
+                      <p className="text-[11px] text-slate-400">
+                        {formatDateTime(v.visited_at, locale)}
+                      </p>
+                    </div>
+                    <Badge variant="success">+{v.stamps_awarded}</Badge>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           {cardData.history.length === 0 ? (
             <p className="text-xs text-slate-500">
-              {isAr ? "لا توجد معاملات مسجلة بعد." : "No visits recorded yet."}
+              {isAr ? "مفيش زيارات مسجلة لسه — امسح الكود عند أول زيارة." : "No visits recorded yet."}
             </p>
           ) : (
             <div className="divide-y divide-zinc-100">
@@ -335,6 +779,129 @@ export function CustomerCardClient({ cardData, qrImageDataUrl }: CustomerCardCli
                   </div>
                 </div>
               ))}
+            </div>
+          )}
+        </Card>
+
+        {/* Card Security, PIN & Compromised Link Rotation */}
+        <Card className="p-5 space-y-3">
+          <button
+            type="button"
+            onClick={() => setShowSecurityPanel((p) => !p)}
+            className="flex w-full items-center justify-between text-start cursor-pointer"
+          >
+            <div className="flex items-center gap-2">
+              <ShieldCheck className="h-4 w-4 text-indigo-600" />
+              <div>
+                <p className="text-sm font-semibold text-slate-900">
+                  {isAr ? "أمان البطاقة والاسترجاع" : "Card Security & Recovery"}
+                </p>
+                <p className="text-[11px] text-slate-500">
+                  {cardData.has_recovery_pin
+                    ? isAr
+                      ? "الرمز السري (PIN) مفعّل للاسترجاع من أي جهاز"
+                      : "Recovery PIN is active"
+                    : isAr
+                      ? "عيّن رمز سري عشان متضيعش بطاقتك لو غيرت موبايلك"
+                      : "Set a PIN to recover your card on a new device"}
+                </p>
+              </div>
+            </div>
+            <Badge variant={cardData.has_recovery_pin ? "success" : "neutral"}>
+              {cardData.has_recovery_pin
+                ? isAr
+                  ? "مؤمّنة"
+                  : "Protected"
+                : isAr
+                  ? "مطلوب"
+                  : "Setup"}
+            </Badge>
+          </button>
+
+          {showSecurityPanel && (
+            <div className="border-t border-zinc-100 pt-3 space-y-4">
+              {securityError && (
+                <div className="rounded-xl border border-rose-200 bg-rose-50 p-2.5 text-xs text-rose-700">
+                  {securityError}
+                </div>
+              )}
+              {securityMessage && (
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-2.5 text-xs text-emerald-900">
+                  {securityMessage}
+                </div>
+              )}
+
+              <form onSubmit={handleSetPin} className="space-y-2">
+                <Label className="text-xs">
+                  {cardData.has_recovery_pin
+                    ? isAr
+                      ? "تغيير الرمز السري (٤–٦ أرقام)"
+                      : "Update Recovery PIN (4-6 digits)"
+                    : isAr
+                      ? "تعيين رمز سري للاسترجاع (٤–٦ أرقام)"
+                      : "Set Recovery PIN (4-6 digits)"}
+                </Label>
+                <div className="flex gap-2">
+                  <Input
+                    type="password"
+                    inputMode="numeric"
+                    minLength={4}
+                    maxLength={6}
+                    placeholder="••••"
+                    value={newPin}
+                    onChange={(e) => setNewPin(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                  />
+                  <Button type="submit" variant="outline" size="sm" disabled={securityBusy}>
+                    <Lock className="h-3.5 w-3.5" />
+                    <span>{isAr ? "حفظ" : "Save"}</span>
+                  </Button>
+                </div>
+              </form>
+
+              <div className="space-y-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="w-full"
+                  onClick={handleGenerateBackupCode}
+                  disabled={securityBusy}
+                >
+                  <KeyRound className="h-3.5 w-3.5" />
+                  <span>
+                    {isAr
+                      ? "إنشاء رمز استرجاع احتياطي"
+                      : "Generate Backup Recovery Code"}
+                  </span>
+                </Button>
+                {backupCode && (
+                  <div className="rounded-xl border border-indigo-200 bg-indigo-50 p-3 text-center space-y-1">
+                    <p className="text-[11px] text-indigo-800">
+                      {isAr ? "رمز الاسترجاع الاحتياطي:" : "Backup Recovery Code:"}
+                    </p>
+                    <p className="font-mono text-sm font-bold text-indigo-950" dir="ltr">
+                      {backupCode}
+                    </p>
+                  </div>
+                )}
+              </div>
+
+              <div className="border-t border-zinc-100 pt-3">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="w-full text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+                  onClick={handleRotateLink}
+                  disabled={securityBusy}
+                >
+                  <span>
+                    {isAr
+                      ? "تجديد رابط البطاقة وإلغاء الروابط القديمة"
+                      : "Rotate Card Link & Revoke Old Links"}
+                  </span>
+                </Button>
+              </div>
             </div>
           )}
         </Card>

@@ -1,6 +1,7 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getSupabasePublicEnv } from "@/lib/supabase/env";
+import { getAuthorizedCardPathForProgram } from "@/lib/security/customer-session";
 import { JoinEnrollmentClient } from "@/components/public/join-enrollment-client";
 import type { CardDesignConfig } from "@/lib/loyalty/types";
 
@@ -8,10 +9,12 @@ export const dynamic = "force-dynamic";
 
 export default async function PublicJoinPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ slug: string }>;
+  searchParams: Promise<{ mode?: string }>;
 }) {
-  const { slug } = await params;
+  const [{ slug }, query] = await Promise.all([params, searchParams]);
 
   if (!getSupabasePublicEnv().isConfigured) {
     notFound();
@@ -26,11 +29,20 @@ export default async function PublicJoinPage({
     notFound();
   }
 
+  // Returning customer with an active verified browser session goes straight to their permanent card
+  if (data.program_id) {
+    const existingCardPath = await getAuthorizedCardPathForProgram(String(data.program_id));
+    if (existingCardPath) {
+      redirect(existingCardPath);
+    }
+  }
+
   return (
     <JoinEnrollmentClient
       slug={data.slug}
       enrollmentOpen={Boolean(data.enrollment_open)}
       programStatus={data.program_status}
+      initialMode={query.mode === "recover" ? "recover" : "enroll"}
       organization={data.organization}
       version={data.version as {
         program_name: string;

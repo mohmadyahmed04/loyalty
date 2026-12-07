@@ -1,0 +1,400 @@
+"use client";
+
+import * as React from "react";
+import { useRouter } from "next/navigation";
+import {
+  Bell,
+  Check,
+  CheckCircle2,
+  Copy,
+  Loader2,
+  Upload,
+} from "lucide-react";
+import type { AppLocale } from "@/config/brand";
+import { Button } from "@/components/ui/button";
+import { Badge, Card } from "@/components/ui/card";
+import { Input, Label } from "@/components/ui/input";
+import { formatDateTime, formatShortDate } from "@/lib/utils";
+
+export function MerchantSubscriptionClient({
+  locale,
+  plan,
+  subscription,
+  operational,
+  activeProgramsCount,
+  instapayConfig,
+  paymentRequests,
+  history,
+  notifications,
+}: {
+  locale: AppLocale;
+  plan: {
+    code: string;
+    name: string;
+    name_ar: string;
+    price_egp: number;
+    currency: string;
+    billing_period_months: number;
+    max_loyalty_programs: number;
+  };
+  subscription: {
+    id: string;
+    status: string;
+    starts_at: string | null;
+    current_period_ends_at: string | null;
+    trial_ends_at: string | null;
+    last_confirmed_payment_id: string | null;
+  } | null;
+  operational: boolean;
+  activeProgramsCount: number;
+  instapayConfig: {
+    ipa?: string;
+    recipient_name?: string;
+    wallet_phone?: string;
+    instructions_en?: string;
+    instructions_ar?: string;
+  };
+  paymentRequests: Array<{
+    id: string;
+    purpose: string;
+    expected_amount: number;
+    currency: string;
+    transaction_reference: string;
+    transfer_date: string;
+    status: string;
+    rejection_reason: string | null;
+    correction_note: string | null;
+    created_at: string;
+  }>;
+  history: Array<{
+    id: string;
+    event_type: string;
+    previous_status: string | null;
+    new_status: string;
+    period_ends_at: string | null;
+    note: string | null;
+    created_at: string;
+  }>;
+  notifications: Array<{
+    id: string;
+    type: string;
+    title: string;
+    body: string;
+    created_at: string;
+  }>;
+}) {
+  const router = useRouter();
+  const isAr = locale === "ar";
+  const [senderName, setSenderName] = React.useState("");
+  const [txRef, setTxRef] = React.useState("");
+  const [transferDate, setTransferDate] = React.useState(new Date().toISOString().slice(0, 10));
+  const [file, setFile] = React.useState<File | null>(null);
+  const [submitting, setSubmitting] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
+  const [success, setSuccess] = React.useState<string | null>(null);
+  const [copiedIpa, setCopiedIpa] = React.useState(false);
+
+  async function copyIpa() {
+    if (!instapayConfig.ipa) return;
+    await navigator.clipboard.writeText(instapayConfig.ipa);
+    setCopiedIpa(true);
+    setTimeout(() => setCopiedIpa(false), 2000);
+  }
+
+  async function handleRenewalSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!file) {
+      setError(
+        isAr
+          ? "يرجى إرفاق صورة إيصال التحويل."
+          : "Please upload your InstaPay transfer screenshot.",
+      );
+      return;
+    }
+
+    setSubmitting(true);
+    setError(null);
+    setSuccess(null);
+
+    try {
+      const fd = new FormData();
+      fd.append("purpose", "RENEWAL");
+      fd.append("planCode", plan.code);
+      fd.append("senderName", senderName);
+      fd.append("transactionReference", txRef);
+      fd.append("transferDate", transferDate);
+      fd.append("evidenceFile", file);
+
+      const res = await fetch("/api/public/payment-evidence", {
+        method: "POST",
+        body: fd,
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        setError(data.error || "Renewal submission failed.");
+        return;
+      }
+
+      setSuccess(
+        isAr
+          ? "تم إرسال طلب التجديد بنجاح وسيتم تمديد الاشتراك فور مراجعة الإدارة."
+          : "Renewal receipt submitted. Your subscription will be extended once verified by an admin.",
+      );
+      setTxRef("");
+      setFile(null);
+      router.refresh();
+    } catch {
+      setError(isAr ? "حدث خطأ أثناء الرفع." : "Network error submitting renewal.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  const expiryDate =
+    subscription?.status === "ACTIVE"
+      ? subscription.current_period_ends_at
+      : subscription?.trial_ends_at || subscription?.current_period_ends_at || null;
+
+  return (
+    <div className="space-y-6 max-w-4xl">
+      <div>
+        <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+          {isAr ? "الاشتراك والتجديد" : "Subscription, Entitlements & Renewal"}
+        </h1>
+        <p className="text-sm text-slate-500">
+          {isAr
+            ? "تفاصيل الباقة الحالية، حالة الاشتراك، والتجديد المبكر عبر InstaPay."
+            : "Monitor your active billing period, program quota, reminders, and submit InstaPay renewals."}
+        </p>
+      </div>
+
+      {notifications.length > 0 && (
+        <Card className="p-4 border-amber-200 bg-amber-50/70 space-y-2">
+          <div className="flex items-center gap-2 text-xs font-bold text-amber-950">
+            <Bell className="h-4 w-4 text-amber-600" />
+            <span>{isAr ? "تنبيهات الاشتراك الأخيرة" : "Recent Subscription Alerts"}</span>
+          </div>
+          {notifications.slice(0, 3).map((n) => (
+            <div key={n.id} className="text-xs text-amber-900 border-t border-amber-200/70 pt-2">
+              <p className="font-semibold">{n.title}</p>
+              <p>{n.body}</p>
+            </div>
+          ))}
+        </Card>
+      )}
+
+      {/* Plan Status Card */}
+      <Card className="p-6 space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="text-xs text-slate-500">{isAr ? "الباقة" : "Active Plan"}</p>
+            <h2 className="text-xl font-bold text-slate-900">
+              {isAr ? plan.name_ar : plan.name} — {plan.price_egp} {plan.currency} /{" "}
+              {isAr ? "شهر" : "month"}
+            </h2>
+          </div>
+
+          <Badge
+            variant={
+              subscription?.status === "ACTIVE" && operational
+                ? "success"
+                : subscription?.status === "TRIAL" && operational
+                  ? "indigo"
+                  : "danger"
+            }
+          >
+            {subscription?.status || "PENDING_ACTIVATION"}
+          </Badge>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 border-t border-zinc-100 pt-4 text-sm">
+          <div>
+            <p className="text-xs text-slate-500">{isAr ? "تاريخ البدء" : "Started"}</p>
+            <p className="mt-1 font-medium">{formatShortDate(subscription?.starts_at, locale)}</p>
+          </div>
+          <div>
+            <p className="text-xs text-slate-500">{isAr ? "تاريخ الانتهاء" : "Expires"}</p>
+            <p className="mt-1 font-medium">{formatShortDate(expiryDate, locale)}</p>
+          </div>
+          <div>
+            <p className="text-xs text-slate-500">{isAr ? "البرامج المستخدمة" : "Program Quota"}</p>
+            <p className="mt-1 font-bold">
+              {activeProgramsCount} / {plan.max_loyalty_programs}
+            </p>
+          </div>
+          <div>
+            <p className="text-xs text-slate-500">{isAr ? "آخر دفعة مؤكدة" : "Last Confirmed Pay"}</p>
+            <p className="mt-1 font-mono text-xs text-slate-600">
+              {subscription?.last_confirmed_payment_id
+                ? subscription.last_confirmed_payment_id.slice(0, 8)
+                : isAr
+                  ? "لا يوجد"
+                  : "None yet"}
+            </p>
+          </div>
+        </div>
+
+        {!operational && (
+          <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-800">
+            {isAr
+              ? "الاشتراك غير نشط حالياً. تم إيقاف إنشاء برامج جديدة وتسجيل العملاء والزيارات واستبدال المكافآت مؤقتاً لحين التجديد، مع الحفاظ الكامل على بيانات وبطاقات العملاء."
+              : "Subscription is inactive or expired. Program creation, new enrollments, visits, and reward redemptions are paused until renewal, while existing customer cards and balances remain preserved."}
+          </div>
+        )}
+      </Card>
+
+      {/* Renewal Form */}
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+        <Card className="p-6 space-y-4">
+          <h3 className="text-base font-bold text-slate-900">
+            {isAr ? "التجديد أو التجديد المبكر عبر InstaPay" : "Renew Subscription via InstaPay"}
+          </h3>
+          <p className="text-xs text-slate-600 leading-relaxed">
+            {isAr
+              ? "التجديد المبكر يضيف شهراً ميلادياً فوق تاريخ انتهائك الحالي دون خصم أي أيام متبقية."
+              : "Early renewal extends directly from your existing expiration date without forfeiting remaining paid days."}
+          </p>
+
+          <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-4 space-y-2.5 text-xs">
+            <div>
+              <span className="text-slate-500">{isAr ? "المبلغ:" : "Amount:"} </span>
+              <strong>
+                {plan.price_egp} {plan.currency}
+              </strong>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-mono font-semibold text-slate-900" dir="ltr">
+                {instapayConfig.ipa || "—"}
+              </span>
+              {instapayConfig.ipa && (
+                <Button type="button" size="sm" variant="outline" onClick={copyIpa}>
+                  {copiedIpa ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
+                </Button>
+              )}
+            </div>
+            {instapayConfig.recipient_name && (
+              <p className="text-slate-600">
+                {isAr ? "المستلم: " : "Recipient: "}
+                <strong>{instapayConfig.recipient_name}</strong>
+              </p>
+            )}
+          </div>
+        </Card>
+
+        <Card className="p-6">
+          <form onSubmit={handleRenewalSubmit} className="space-y-3.5">
+            <h3 className="text-base font-bold text-slate-900">
+              {isAr ? "رفع إيصال التجديد" : "Submit Renewal Evidence"}
+            </h3>
+
+            {error && <p className="text-xs text-rose-600">{error}</p>}
+            {success && (
+              <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-2.5 text-xs font-semibold text-emerald-900 flex items-center gap-1.5">
+                <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                <span>{success}</span>
+              </div>
+            )}
+
+            <div className="space-y-1">
+              <Label>{isAr ? "اسم المحوّل" : "Sender Name"}</Label>
+              <Input
+                required
+                value={senderName}
+                onChange={(e) => setSenderName(e.target.value)}
+              />
+            </div>
+
+            <div className="space-y-1">
+              <Label>{isAr ? "رقم المرجع البنكي" : "Bank Reference Number"}</Label>
+              <Input
+                required
+                value={txRef}
+                onChange={(e) => setTxRef(e.target.value)}
+                dir="ltr"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <Label>{isAr ? "تاريخ التحويل" : "Transfer Date"}</Label>
+              <Input
+                type="date"
+                required
+                value={transferDate}
+                onChange={(e) => setTransferDate(e.target.value)}
+              />
+            </div>
+
+            <div className="space-y-1">
+              <Label>{isAr ? "صورة إيصال التحويل" : "Transfer Screenshot / PDF"}</Label>
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp,application/pdf"
+                onChange={(e) => setFile(e.target.files?.[0] || null)}
+                className="block w-full text-xs text-slate-600 file:me-3 file:rounded-lg file:border-0 file:bg-zinc-100 file:px-3 file:py-2 file:text-xs file:font-semibold"
+              />
+            </div>
+
+            <Button type="submit" variant="primary" className="w-full" disabled={submitting}>
+              {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+              <span>{isAr ? "إرسال إيصال التجديد" : "Submit Renewal Request"}</span>
+            </Button>
+          </form>
+        </Card>
+      </div>
+
+      {/* Submitted Requests & History */}
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+        <Card className="p-5 space-y-3">
+          <h3 className="text-sm font-bold text-slate-900">
+            {isAr ? "طلبات التجديد السابقة" : "Payment Requests"}
+          </h3>
+          {paymentRequests.length === 0 ? (
+            <p className="text-xs text-slate-500">{isAr ? "لا توجد طلبات." : "No requests yet."}</p>
+          ) : (
+            <div className="divide-y divide-zinc-100 text-xs">
+              {paymentRequests.map((r) => (
+                <div key={r.id} className="py-2.5 flex items-center justify-between gap-2">
+                  <div>
+                    <p className="font-mono font-semibold text-slate-900" dir="ltr">
+                      {r.transaction_reference}
+                    </p>
+                    <p className="text-slate-400">
+                      {r.expected_amount} {r.currency} • {formatShortDate(r.transfer_date, locale)}
+                    </p>
+                    {(r.rejection_reason || r.correction_note) && (
+                      <p className="text-rose-600 mt-0.5">{r.rejection_reason || r.correction_note}</p>
+                    )}
+                  </div>
+                  <Badge variant={r.status === "APPROVED" ? "success" : r.status === "REJECTED" ? "danger" : "indigo"}>
+                    {r.status}
+                  </Badge>
+                </div>
+              ))}
+            </div>
+          )}
+        </Card>
+
+        <Card className="p-5 space-y-3">
+          <h3 className="text-sm font-bold text-slate-900">
+            {isAr ? "سجل تجديدات الاشتراك" : "Renewal History"}
+          </h3>
+          {history.length === 0 ? (
+            <p className="text-xs text-slate-500">{isAr ? "لا يوجد سجل بعد." : "No events yet."}</p>
+          ) : (
+            <div className="divide-y divide-zinc-100 text-xs">
+              {history.map((h) => (
+                <div key={h.id} className="py-2.5 flex items-center justify-between gap-2">
+                  <div>
+                    <p className="font-semibold text-slate-900">{h.event_type}</p>
+                    <p className="text-slate-400">{formatDateTime(h.created_at, locale)}</p>
+                  </div>
+                  <span className="text-slate-600">{formatShortDate(h.period_ends_at, locale)}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </Card>
+      </div>
+    </div>
+  );
+}
