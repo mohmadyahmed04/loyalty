@@ -23,6 +23,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Badge, Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/primitives";
 import { formatDateTime, formatShortDate } from "@/lib/utils";
 
 export interface PaymentRequestQueueRow {
@@ -89,21 +90,18 @@ export function AdminPaymentsClient({
   const [copiedInvite, setCopiedInvite] = React.useState(false);
   const [previewUrl, setPreviewUrl] = React.useState<string | null>(null);
   const [previewMime, setPreviewMime] = React.useState<string | null>(null);
+  const [previewTitle, setPreviewTitle] = React.useState<string>("");
+  const [previewImgError, setPreviewImgError] = React.useState(false);
 
   async function viewEvidence(req: PaymentRequestQueueRow) {
     setBusyId(req.id);
     setError(null);
+    setPreviewImgError(false);
     try {
-      const res = await fetch(
-        `/api/payment-evidence/view?paymentRequestId=${encodeURIComponent(req.id)}`,
-      );
-      const data = await res.json();
-      if (!res.ok || !data.signedUrl) {
-        setError(data.error || "Could not load private evidence URL.");
-        return;
-      }
-      setPreviewUrl(data.signedUrl);
+      const streamUrl = `/api/payment-evidence/view?paymentRequestId=${encodeURIComponent(req.id)}&raw=1&v=${Date.now()}`;
+      setPreviewTitle(`${req.target_name} — ${req.transaction_reference}`);
       setPreviewMime(req.evidence_mime_type);
+      setPreviewUrl(streamUrl);
     } finally {
       setBusyId(null);
     }
@@ -248,35 +246,75 @@ export function AdminPaymentsClient({
         </Card>
       )}
 
-      {previewUrl && (
-        <Card className="p-4 space-y-3 border-indigo-200">
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-semibold text-slate-700">
-              {isAr ? "معاينة إثبات الدفع (رابط مؤقت آمن)" : "Private Payment Evidence Preview (180s signed URL)"}
-            </p>
-            <Button type="button" size="sm" variant="ghost" onClick={() => setPreviewUrl(null)}>
-              {isAr ? "إغلاق" : "Close"}
-            </Button>
-          </div>
-          {previewMime === "application/pdf" ? (
-            <a
-              href={previewUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="text-xs font-semibold text-indigo-600 underline"
-            >
-              {isAr ? "فتح ملف PDF في نافذة جديدة" : "Open signed PDF receipt"}
-            </a>
-          ) : (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={previewUrl}
-              alt="InstaPay evidence"
-              className="max-h-96 rounded-xl border border-zinc-200 object-contain"
-            />
-          )}
-        </Card>
-      )}
+      <Dialog
+        open={Boolean(previewUrl)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setPreviewUrl(null);
+            setPreviewImgError(false);
+          }
+        }}
+      >
+        <DialogContent className="max-w-2xl space-y-4">
+          <DialogTitle className="text-base font-bold text-[#142431]">
+            {isAr ? "معاينة إيصال التحويل" : "Payment Receipt Preview"}
+            {previewTitle ? ` — ${previewTitle}` : ""}
+          </DialogTitle>
+
+          {previewUrl &&
+            (previewMime === "application/pdf" ? (
+              <div className="space-y-3">
+                <iframe
+                  src={previewUrl}
+                  title="PDF Receipt"
+                  className="h-[70vh] w-full rounded-xl border border-[#E2E8F0]"
+                />
+                <a
+                  href={previewUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-block text-xs font-semibold text-[#123E5C] underline"
+                >
+                  {isAr ? "فتح ملف PDF في نافذة جديدة" : "Open PDF in new tab"}
+                </a>
+              </div>
+            ) : previewImgError ? (
+              <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-xs text-[#DC3545] space-y-2">
+                <p>
+                  {isAr
+                    ? "تعذر عرض الصورة مباشرة. يمكنك فتحها في نافذة جديدة:"
+                    : "Could not render image inline. Open in a new tab:"}
+                </p>
+                <a
+                  href={previewUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-block font-semibold underline"
+                >
+                  {isAr ? "فتح الإيصال في نافذة جديدة" : "Open receipt"}
+                </a>
+              </div>
+            ) : (
+              <div className="flex flex-col items-center gap-3">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={previewUrl}
+                  alt="InstaPay evidence"
+                  onError={() => setPreviewImgError(true)}
+                  className="max-h-[70vh] w-auto rounded-xl border border-[#E2E8F0] object-contain bg-[#F8F9FB]"
+                />
+                <a
+                  href={previewUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-xs font-semibold text-[#123E5C] underline"
+                >
+                  {isAr ? "فتح الصورة بالحجم الكامل" : "Open full image in new tab"}
+                </a>
+              </div>
+            ))}
+        </DialogContent>
+      </Dialog>
 
       <div className="space-y-3">
         {requests.length === 0 ? (
