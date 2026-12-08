@@ -84,6 +84,43 @@ ALTER TABLE public.subscriptions
 ALTER TABLE public.subscriptions
   ALTER COLUMN status SET DEFAULT 'UNPAID';
 
+DO $$
+DECLARE
+  v_conname text;
+BEGIN
+  FOR v_conname IN
+    SELECT c.conname
+    FROM pg_constraint c
+    JOIN pg_class t ON t.oid = c.conrelid
+    JOIN pg_namespace n ON n.oid = t.relnamespace
+    WHERE n.nspname = 'public'
+      AND t.relname = 'subscription_history'
+      AND c.contype = 'c'
+      AND pg_get_constraintdef(c.oid) ILIKE '%event_type%'
+  LOOP
+    EXECUTE format('ALTER TABLE public.subscription_history DROP CONSTRAINT %I', v_conname);
+  END LOOP;
+END;
+$$;
+
+ALTER TABLE public.subscription_history
+  ADD CONSTRAINT subscription_history_event_type_check
+  CHECK (
+    event_type IN (
+      'ACTIVATED',
+      'RENEWED',
+      'EARLY_RENEWAL_EXTENDED',
+      'EXPIRED',
+      'SUSPENDED',
+      'CANCELLED',
+      'PLAN_CHANGED',
+      'MIGRATION_REVIEWED',
+      'COMPLIMENTARY_GRANTED',
+      'RESTORED',
+      'ADMIN_UPDATED'
+    )
+  );
+
 -- =============================================================================
 -- 3. ALLOW AUTHENTICATED MERCHANTS TO CREATE THEIR DRAFT ORGANIZATION (UNPAID)
 -- =============================================================================
