@@ -479,6 +479,8 @@ BEGIN
     INSERT INTO public.subscription_history (
       subscription_id,
       organization_id,
+      plan_id,
+      plan_code,
       payment_id,
       event_type,
       previous_status,
@@ -491,6 +493,8 @@ BEGIN
     VALUES (
       v_sub.id,
       v_pr.organization_id,
+      v_plan.id,
+      v_plan.code,
       v_payment_id,
       v_event_type,
       v_prev_status,
@@ -675,6 +679,8 @@ BEGIN
   INSERT INTO public.subscription_history (
     subscription_id,
     organization_id,
+    plan_id,
+    plan_code,
     event_type,
     previous_status,
     new_status,
@@ -686,6 +692,8 @@ BEGIN
   VALUES (
     v_sub.id,
     p_organization_id,
+    COALESCE(v_plan.id, v_sub.plan_id),
+    COALESCE(v_plan.code, v_sub.plan_code, 'starter'),
     'COMPLIMENTARY_GRANTED',
     v_prev_status,
     'ACTIVE',
@@ -795,6 +803,8 @@ BEGIN
   INSERT INTO public.subscription_history (
     subscription_id,
     organization_id,
+    plan_id,
+    plan_code,
     event_type,
     previous_status,
     new_status,
@@ -806,6 +816,8 @@ BEGIN
   VALUES (
     v_sub.id,
     p_organization_id,
+    v_sub.plan_id,
+    COALESCE(v_sub.plan_code, 'starter'),
     CASE WHEN p_action = 'SUSPEND' THEN 'SUSPENDED' ELSE 'RESTORED' END,
     v_prev_status,
     v_new_status,
@@ -993,6 +1005,8 @@ BEGIN
   INSERT INTO public.subscription_history (
     subscription_id,
     organization_id,
+    plan_id,
+    plan_code,
     event_type,
     previous_status,
     new_status,
@@ -1004,6 +1018,8 @@ BEGIN
   VALUES (
     v_sub.id,
     p_organization_id,
+    v_sub.plan_id,
+    COALESCE(v_sub.plan_code, 'starter'),
     'ADMIN_UPDATED',
     v_prev_status,
     p_status,
