@@ -72,6 +72,8 @@ def verify_whatsapp_webhook(
     hub_challenge: str | None = Query(default=None, alias="hub.challenge"),
 ):
     settings = get_settings()
+    if not settings.whatsapp_enabled:
+        raise HTTPException(status_code=404, detail="WhatsApp automation is disabled")
     if (
         hub_mode == "subscribe"
         and settings.whatsapp_verify_token

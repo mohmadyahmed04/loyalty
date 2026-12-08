@@ -9,6 +9,14 @@ class Settings(BaseSettings):
     database_url: str = ""
     internal_service_secret: str = "dev-only-internal-service-secret-min-16"
 
+    # Email Payment Approval (Resend)
+    email_provider: str = "resend"
+    resend_api_key: str = ""
+    admin_email: str = "mohmadyahmed04@gmail.com"
+    email_from: str = "onboarding@resend.dev"
+
+    # WhatsApp (Preserved for future activation; disabled in current MVP)
+    whatsapp_enabled: bool = False
     whatsapp_access_token: str = ""
     whatsapp_phone_number_id: str = ""
     whatsapp_business_account_id: str = ""

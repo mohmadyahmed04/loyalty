@@ -182,11 +182,15 @@ export const paymentRequestSchema = z.object({
 export const adminPaymentReviewSchema = z
   .object({
     paymentRequestId: z.string().uuid(),
-    decision: z.enum(["APPROVE", "REJECT", "REQUEST_CORRECTION"]),
+    decision: z.enum(["APPROVE", "REJECT", "REVIEW_LATER", "REQUEST_CORRECTION"]),
     reason: z.string().trim().max(500).optional().default(""),
+    verifiedBankTxId: z.string().trim().max(120).optional().default(""),
   })
   .refine(
-    (v) => v.decision === "APPROVE" || v.reason.trim().length >= 3,
+    (v) =>
+      v.decision === "APPROVE" ||
+      v.decision === "REVIEW_LATER" ||
+      v.reason.trim().length >= 3,
     { message: "A clear reason is required when rejecting or requesting correction." },
   );
 

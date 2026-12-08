@@ -14,6 +14,7 @@ import {
 import { generateOpaqueToken, sha256Hex } from "@/lib/security/tokens";
 import {
   enqueueWebhookEvent,
+  notifyAutomationPaymentSubmitted,
   runSubscriptionLifecycleSweepSafe,
 } from "@/lib/webhooks/dispatcher";
 
@@ -126,6 +127,7 @@ export async function adminReviewPaymentRequestAction(input: unknown) {
       p_payment_request_id: parsed.data.paymentRequestId,
       p_invitation_token_digest: inviteDigest,
       p_note: parsed.data.reason || null,
+      p_verified_bank_tx_id: parsed.data.verifiedBankTxId || null,
     });
 
     if (error || !data) {
@@ -202,6 +204,23 @@ export async function adminReviewPaymentRequestAction(input: unknown) {
       result: res,
       invitationUrl,
     };
+  }
+
+  if (parsed.data.decision === "REVIEW_LATER") {
+    const auth = await requirePlatformAdmin();
+    const admin = createSupabaseAdminClient();
+    await admin.from("audit_logs").insert({
+      actor_user_id: auth.user.id,
+      actor_role: "PLATFORM_ADMIN",
+      action: "ADMIN_PAYMENT_MARKED_REVIEW_LATER",
+      target_type: "payment_request",
+      target_id: parsed.data.paymentRequestId,
+      metadata: {
+        note: parsed.data.reason || null,
+      },
+    });
+    revalidateAdminPaths();
+    return { ok: true as const, result: { status: "PENDING_VERIFICATION" }, invitationUrl: null };
   }
 
   if (parsed.data.decision === "REJECT") {
@@ -394,4 +413,20 @@ export async function adminRunLifecycleSweepAction() {
   const res = await runSubscriptionLifecycleSweepSafe();
   revalidateAdminPaths();
   return { ok: true as const, summary: res };
+}
+
+export async function adminRetryEmailNotificationAction(paymentRequestId: string) {
+  const auth = await requirePlatformAdmin();
+  const res = await notifyAutomationPaymentSubmitted({ paymentRequestId });
+  const admin = createSupabaseAdminClient();
+  await admin.from("audit_logs").insert({
+    actor_user_id: auth.user.id,
+    actor_role: "PLATFORM_ADMIN",
+    action: "ADMIN_RETRIED_EMAIL_NOTIFICATION",
+    target_type: "payment_request",
+    target_id: paymentRequestId,
+    metadata: res,
+  });
+  revalidateAdminPaths();
+  return res;
 }

@@ -346,6 +346,21 @@ describe("System card templates, schemas, and future Wallet adapters", () => {
       }).success,
     ).toBe(true);
 
+    expect(
+      adminPaymentReviewSchema.safeParse({
+        paymentRequestId: "11111111-1111-4111-8111-111111111111",
+        decision: "REVIEW_LATER",
+      }).success,
+    ).toBe(true);
+
+    expect(
+      adminPaymentReviewSchema.safeParse({
+        paymentRequestId: "11111111-1111-4111-8111-111111111111",
+        decision: "APPROVE",
+        verifiedBankTxId: "INSTA-991122",
+      }).success,
+    ).toBe(true);
+
     const payload = JSON.stringify({ event_type: "payment.submitted", id: "pr-1" });
     const ts = String(Math.floor(Date.now() / 1000));
     const secret = "internal-hmac-test-secret";

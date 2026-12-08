@@ -13,7 +13,7 @@ async def process_pending_notification_jobs(limit: int = 20) -> dict[str, int]:
                 """
                 SELECT payment_request_id::text
                 FROM public.notification_jobs
-                WHERE job_type = 'WHATSAPP_PAYMENT_APPROVAL'
+                WHERE job_type = 'EMAIL_PAYMENT_APPROVAL'
                   AND status IN ('PENDING', 'FAILED')
                   AND attempts < max_attempts
                   AND next_retry_at <= now()

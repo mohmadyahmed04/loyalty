@@ -83,6 +83,7 @@ describe("PostgreSQL Migrations, RLS Tenant Isolation, Concurrency & Acceptance 
     const m5 = fs.readFileSync(path.join(migrationsDir, "0005_saas_billing_rbac_upgrade.sql"), "utf8");
     const m6 = fs.readFileSync(path.join(migrationsDir, "0006_whatsapp_python_automation_and_fraud.sql"), "utf8");
     const m7 = fs.readFileSync(path.join(migrationsDir, "0007_instapay_mobile_payment_config.sql"), "utf8");
+    const m8 = fs.readFileSync(path.join(migrationsDir, "0008_email_payment_approval_resend.sql"), "utf8");
 
     await db.exec(m1);
     await db.exec(m2);
@@ -91,6 +92,7 @@ describe("PostgreSQL Migrations, RLS Tenant Isolation, Concurrency & Acceptance 
     await db.exec(m5);
     await db.exec(m6);
     await db.exec(m7);
+    await db.exec(m8);
 
     // Grant authenticated/anon schema privileges mirroring Supabase defaults
     await db.exec(`
@@ -864,5 +866,39 @@ describe("PostgreSQL Migrations, RLS Tenant Isolation, Concurrency & Acceptance 
     expect(billingCfg.rows[0].data.ipa_enabled).toBe(false);
     expect(billingCfg.rows[0].data.recipient_name).toBeNull();
     expect(billingCfg.rows[0].data.instructions_ar).toContain("01122380962");
+
+    // 7. Durable EMAIL_PAYMENT_APPROVAL job queued & verified_bank_transaction_id enforced
+    const emailJobs = await db.query<{ job_type: string; status: string }>(
+      `SELECT job_type, status FROM public.notification_jobs WHERE payment_request_id = $1`,
+      [dupPay.rows[0].data.payment_request_id],
+    );
+    expect(emailJobs.rows.length).toBe(1);
+    expect(emailJobs.rows[0].job_type).toBe("EMAIL_PAYMENT_APPROVAL");
+
+    await setAuthUser(null);
+    const appV = await db.query<{ data: { application_id: string } }>(
+      `SELECT public.submit_merchant_application('starter', 'Owner V', 'Verified Cafe', 'coffee_shop', 'verified@cafe.test', '+201000000077', '+2010****077', $1) AS data`,
+      [sha256("app-v-key")],
+    );
+    const payV = await db.query<{ data: { payment_request_id: string } }>(
+      `SELECT public.submit_payment_request('INITIAL_SUBSCRIPTION', $1, $2, NULL, NULL, 'starter', 'Owner V', 'SUBMITTED-REF-V1', CURRENT_DATE, 'payment-evidence/v/r.png', 'image/png', 'iphash-v', $3, '16:00') AS data`,
+      [appV.rows[0].data.application_id, sha256("app-v-key"), sha256("receipt-bytes-v")],
+    );
+
+    await setAuthUser(platformAdminId);
+    const approveV = await db.query<{ data: { verified_bank_transaction_id: string } }>(
+      `SELECT public.admin_approve_payment_request($1, $2, 'Verified bank tx', 'BANK-VERIFIED-991') AS data`,
+      [payV.rows[0].data.payment_request_id, sha256("invite-v-123456")],
+    );
+    expect(approveV.rows[0].data.verified_bank_transaction_id).toBe("BANKVERIFIED991");
+
+    // Reusing verified bank tx ID for another merchant fails
+    await setAuthUser(null);
+    await expect(
+      db.query(
+        `SELECT public.submit_payment_request('INITIAL_SUBSCRIPTION', $1, $2, NULL, NULL, 'starter', 'Owner E', 'BANK-VERIFIED-991', CURRENT_DATE, 'payment-evidence/e/r2.png', 'image/png', 'iphash-e', $3, '16:05') AS data`,
+        [appDup2.rows[0].data.application_id, sha256("app-dup2-key"), sha256("receipt-bytes-e2")],
+      ),
+    ).rejects.toThrow(/DUPLICATE_TRANSACTION_REFERENCE/);
   });
 });

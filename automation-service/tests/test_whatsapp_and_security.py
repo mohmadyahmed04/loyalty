@@ -41,6 +41,7 @@ def _sign_hub(secret: str, body: bytes) -> str:
 
 
 def test_whatsapp_webhook_get_challenge(monkeypatch):
+    monkeypatch.setenv("WHATSAPP_ENABLED", "true")
     monkeypatch.setenv("WHATSAPP_VERIFY_TOKEN", "verify-token-xyz")
     from app.config import get_settings
 
@@ -247,59 +248,3 @@ async def test_whatsapp_rejects_forged_signature_unauthorized_sender_plain_text_
             raw_valid, sig_valid, settings=settings, repo=repo
         )
     assert exc4.value.status_code == 409
-
-
-class FakeNotificationRepo:
-    def __init__(self):
-        self.tokens_stored = None
-        self.succeeded = False
-        self.failed_errors: list[str] = []
-
-    def get_payment_request_details(self, payment_request_id: str) -> dict:
-        return {
-            "payment_request_id": payment_request_id,
-            "purpose": "INITIAL_SUBSCRIPTION",
-            "plan_code": "starter",
-            "expected_amount": 300,
-            "transaction_reference": "IP-998877",
-            "transfer_date": "2026-12-08",
-            "sender_name": "Ahmed",
-            "status": "PENDING_VERIFICATION",
-            "business_name": "Mood Coffee",
-            "merchant_name": "Ahmed",
-        }
-
-    def store_approval_tokens(
-        self, payment_request_id, admin_whatsapp_id, token_digests, expires_at
-    ):
-        self.tokens_stored = token_digests
-
-    def mark_job_succeeded(self, payment_request_id, external_message_id):
-        self.succeeded = True
-
-    def mark_job_failed(self, payment_request_id, error_message):
-        self.failed_errors.append(error_message)
-
-
-class FailingWhatsAppClient:
-    is_configured = True
-
-    async def send_message(self, payload: dict) -> dict:
-        raise RuntimeError("Meta 503 temporary outage")
-
-
-@pytest.mark.anyio
-async def test_whatsapp_failure_marks_job_failed_without_approving():
-    repo = FakeNotificationRepo()
-    res = await dispatch_payment_approval_notification(
-        "pr-test-1",
-        repo=repo,
-        wa_client=FailingWhatsAppClient(),
-        settings=_make_settings(),
-    )
-    assert res["ok"] is False
-    assert repo.succeeded is False
-    assert len(repo.failed_errors) == 1
-    assert "Meta 503" in repo.failed_errors[0]
-    assert repo.tokens_stored is not None
-    assert set(repo.tokens_stored.keys()) == {"APPROVE", "REJECT", "REVIEW_LATER"}

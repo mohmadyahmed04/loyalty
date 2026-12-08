@@ -1,3 +1,4 @@
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { requirePlatformAdmin } from "@/lib/auth/session";
 import { getRequestLocale } from "@/lib/i18n/server";
@@ -9,30 +10,82 @@ import {
 
 export const dynamic = "force-dynamic";
 
-export default async function AdminPaymentsPage() {
-  const [, locale] = await Promise.all([requirePlatformAdmin(), getRequestLocale()]);
-  const supabase = await createSupabaseServerClient();
-
-  const [{ data: reqRows }, { data: payRows }] = await Promise.all([
-    supabase
-      .from("payment_requests")
-      .select(
-        "id, purpose, plan_code, expected_amount, currency, payment_method, sender_name, transaction_reference, transaction_reference_normalized, transfer_date, evidence_mime_type, status, rejection_reason, correction_note, duplicate_evidence_warning, duplicate_reference_warning, whatsapp_delivery_status, verified_bank_transaction_id, created_at, application:merchant_applications(business_name, email), organization:organizations(name)",
-      )
-      .order("created_at", { ascending: false })
-      .limit(150),
-    supabase
-      .from("payments")
-      .select(
-        "id, amount, currency, payment_method, transaction_reference_normalized, transfer_date, paid_at, organization:organizations(name)",
-      )
-      .order("paid_at", { ascending: false })
-      .limit(150),
+export default async function AdminPaymentsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ requestId?: string }>;
+}) {
+  const [, locale, params] = await Promise.all([
+    requirePlatformAdmin(),
+    getRequestLocale(),
+    searchParams,
   ]);
+  const supabase = await createSupabaseServerClient();
+  const admin = createSupabaseAdminClient();
+
+  const [{ data: reqRows }, { data: payRows }, { data: jobRows }, { data: logRows }] =
+    await Promise.all([
+      supabase
+        .from("payment_requests")
+        .select(
+          "id, purpose, plan_code, expected_amount, currency, payment_method, sender_name, transaction_reference, transaction_reference_normalized, transfer_date, evidence_mime_type, status, rejection_reason, correction_note, duplicate_evidence_warning, duplicate_reference_warning, verified_bank_transaction_id, created_at, application:merchant_applications(business_name, owner_name, email, phone_masked), organization:organizations(name)",
+        )
+        .order("created_at", { ascending: false })
+        .limit(150),
+      supabase
+        .from("payments")
+        .select(
+          "id, amount, currency, payment_method, transaction_reference_normalized, verified_bank_transaction_id, transfer_date, paid_at, organization:organizations(name)",
+        )
+        .order("paid_at", { ascending: false })
+        .limit(150),
+      admin
+        .from("notification_jobs")
+        .select("payment_request_id, job_type, status, attempts, last_error")
+        .eq("job_type", "EMAIL_PAYMENT_APPROVAL")
+        .order("created_at", { ascending: false })
+        .limit(200),
+      admin
+        .from("notification_logs")
+        .select("payment_request_id, channel, status, external_message_id, error_message, created_at")
+        .eq("channel", "EMAIL")
+        .order("created_at", { ascending: false })
+        .limit(200),
+    ]);
+
+  const jobByReq = new Map<
+    string,
+    { status: string; attempts: number; last_error: string | null }
+  >();
+  for (const j of jobRows || []) {
+    if (j.payment_request_id && !jobByReq.has(j.payment_request_id)) {
+      jobByReq.set(j.payment_request_id, {
+        status: j.status,
+        attempts: j.attempts,
+        last_error: j.last_error,
+      });
+    }
+  }
+
+  const logByReq = new Map<
+    string,
+    { status: string; external_message_id: string | null; error_message: string | null }
+  >();
+  for (const l of logRows || []) {
+    if (l.payment_request_id && !logByReq.has(l.payment_request_id)) {
+      logByReq.set(l.payment_request_id, {
+        status: l.status,
+        external_message_id: l.external_message_id,
+        error_message: l.error_message,
+      });
+    }
+  }
 
   const requests: PaymentRequestQueueRow[] = (reqRows || []).map((r) => {
     const appObj = Array.isArray(r.application) ? r.application[0] : r.application;
     const orgObj = Array.isArray(r.organization) ? r.organization[0] : r.organization;
+    const job = jobByReq.get(r.id);
+    const log = logByReq.get(r.id);
     return {
       id: r.id,
       purpose: r.purpose,
@@ -50,13 +103,22 @@ export default async function AdminPaymentsPage() {
       correction_note: r.correction_note,
       duplicate_evidence_warning: Boolean(r.duplicate_evidence_warning),
       duplicate_reference_warning: Boolean(r.duplicate_reference_warning),
-      whatsapp_delivery_status: r.whatsapp_delivery_status ?? null,
       verified_bank_transaction_id: r.verified_bank_transaction_id ?? null,
+      email_status: log?.status || job?.status || "PENDING",
+      email_message_id: log?.external_message_id ?? null,
+      email_error: log?.error_message || job?.last_error || null,
       created_at: r.created_at,
       target_name: orgObj?.name || appObj?.business_name || r.id.slice(0, 8),
+      target_owner: appObj?.owner_name || r.sender_name,
       target_email: appObj?.email || "Existing merchant renewal",
+      target_phone: appObj?.phone_masked || null,
     };
   });
+
+  const selectedRequestId = params.requestId?.trim() || null;
+  if (selectedRequestId) {
+    requests.sort((a, b) => (a.id === selectedRequestId ? -1 : b.id === selectedRequestId ? 1 : 0));
+  }
 
   const confirmedPayments: ConfirmedPaymentRow[] = (payRows || []).map((p) => {
     const orgObj = Array.isArray(p.organization) ? p.organization[0] : p.organization;
@@ -65,7 +127,8 @@ export default async function AdminPaymentsPage() {
       amount: Number(p.amount),
       currency: p.currency,
       payment_method: p.payment_method,
-      transaction_reference_normalized: p.transaction_reference_normalized,
+      transaction_reference_normalized:
+        p.verified_bank_transaction_id || p.transaction_reference_normalized,
       transfer_date: p.transfer_date,
       paid_at: p.paid_at,
       organization_name: orgObj?.name ?? null,
@@ -77,6 +140,7 @@ export default async function AdminPaymentsPage() {
       locale={locale}
       requests={requests}
       confirmedPayments={confirmedPayments}
+      selectedRequestId={selectedRequestId}
     />
   );
 }

@@ -5,14 +5,20 @@ import { useRouter } from "next/navigation";
 import {
   Check,
   CheckCircle2,
+  Clock,
   Copy,
   Eye,
   Loader2,
+  Mail,
   MessageSquareWarning,
+  RefreshCw,
   XCircle,
 } from "lucide-react";
 import type { AppLocale } from "@/config/brand";
-import { adminReviewPaymentRequestAction } from "@/actions/admin";
+import {
+  adminRetryEmailNotificationAction,
+  adminReviewPaymentRequestAction,
+} from "@/actions/admin";
 import { Button } from "@/components/ui/button";
 import { Badge, Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -35,11 +41,15 @@ export interface PaymentRequestQueueRow {
   correction_note: string | null;
   duplicate_evidence_warning: boolean;
   duplicate_reference_warning: boolean;
-  whatsapp_delivery_status: string | null;
   verified_bank_transaction_id: string | null;
+  email_status: string;
+  email_message_id: string | null;
+  email_error: string | null;
   created_at: string;
   target_name: string;
+  target_owner: string;
   target_email: string;
+  target_phone: string | null;
 }
 
 export interface ConfirmedPaymentRow {
@@ -57,16 +67,22 @@ export function AdminPaymentsClient({
   locale,
   requests,
   confirmedPayments,
+  selectedRequestId,
 }: {
   locale: AppLocale;
   requests: PaymentRequestQueueRow[];
   confirmedPayments: ConfirmedPaymentRow[];
+  selectedRequestId?: string | null;
 }) {
   const router = useRouter();
   const isAr = locale === "ar";
   const [busyId, setBusyId] = React.useState<string | null>(null);
+  const [retryingId, setRetryingId] = React.useState<string | null>(null);
   const [reasons, setReasons] = React.useState<Record<string, string>>({});
+  const [verifiedTxIds, setVerifiedTxIds] = React.useState<Record<string, string>>({});
+  const [confirmChecks, setConfirmChecks] = React.useState<Record<string, boolean>>({});
   const [error, setError] = React.useState<string | null>(null);
+  const [notice, setNotice] = React.useState<string | null>(null);
   const [issuedInviteUrl, setIssuedInviteUrl] = React.useState<string | null>(null);
   const [copiedInvite, setCopiedInvite] = React.useState(false);
   const [previewUrl, setPreviewUrl] = React.useState<string | null>(null);
@@ -93,10 +109,18 @@ export function AdminPaymentsClient({
 
   async function review(
     reqId: string,
-    decision: "APPROVE" | "REJECT" | "REQUEST_CORRECTION",
+    decision: "APPROVE" | "REJECT" | "REVIEW_LATER" | "REQUEST_CORRECTION",
   ) {
     const reasonText = (reasons[reqId] || "").trim();
-    if (decision !== "APPROVE" && reasonText.length < 3) {
+    if (decision === "APPROVE" && !confirmChecks[reqId]) {
+      setError(
+        isAr
+          ? "يرجى تأكيد أنك تحققت بنفسك من وصول المبلغ في حسابك البنكي / إنستاباي أولاً."
+          : "Confirm that you independently verified the funds in your bank / InstaPay account first.",
+      );
+      return;
+    }
+    if ((decision === "REJECT" || decision === "REQUEST_CORRECTION") && reasonText.length < 3) {
       setError(
         isAr
           ? "يرجى كتابة سبب واضح عند الرفض أو طلب التصحيح."
@@ -107,11 +131,13 @@ export function AdminPaymentsClient({
 
     setBusyId(reqId);
     setError(null);
+    setNotice(null);
     setIssuedInviteUrl(null);
     const res = await adminReviewPaymentRequestAction({
       paymentRequestId: reqId,
       decision,
       reason: reasonText,
+      verifiedBankTxId: (verifiedTxIds[reqId] || "").trim(),
     });
     setBusyId(null);
 
@@ -120,8 +146,25 @@ export function AdminPaymentsClient({
       return;
     }
 
+    if (decision === "REVIEW_LATER") {
+      setNotice(isAr ? "تم الإبقاء على الطلب للمراجعة لاحقاً." : "Marked for review later.");
+    }
     if (res.invitationUrl) {
       setIssuedInviteUrl(res.invitationUrl);
+    }
+    router.refresh();
+  }
+
+  async function retryEmail(reqId: string) {
+    setRetryingId(reqId);
+    setError(null);
+    setNotice(null);
+    const res = await adminRetryEmailNotificationAction(reqId);
+    setRetryingId(null);
+    if (!res.delivered) {
+      setError(res.error || (isAr ? "تعذر إعادة إرسال البريد الإلكتروني." : "Email retry failed."));
+    } else {
+      setNotice(isAr ? "تم إرسال إشعار البريد بنجاح." : "Notification email dispatched.");
     }
     router.refresh();
   }
@@ -149,6 +192,11 @@ export function AdminPaymentsClient({
       {error && (
         <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-medium text-rose-700">
           {error}
+        </div>
+      )}
+      {notice && (
+        <div className="rounded-xl border border-indigo-200 bg-indigo-50 p-3 text-xs font-medium text-indigo-800">
+          {notice}
         </div>
       )}
 
@@ -205,7 +253,12 @@ export function AdminPaymentsClient({
           </Card>
         ) : (
           requests.map((req) => (
-            <Card key={req.id} className="p-5 space-y-4">
+            <Card
+              key={req.id}
+              className={`p-5 space-y-4 ${
+                selectedRequestId === req.id ? "ring-2 ring-indigo-600 border-indigo-400" : ""
+              }`}
+            >
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -224,9 +277,18 @@ export function AdminPaymentsClient({
                       {req.status}
                     </Badge>
                     <Badge variant="neutral">{req.purpose}</Badge>
-                    {req.whatsapp_delivery_status && (
-                      <Badge variant="indigo">WA: {req.whatsapp_delivery_status}</Badge>
-                    )}
+                    <Badge
+                      variant={
+                        req.email_status === "SENT" || req.email_status === "SUCCEEDED"
+                          ? "success"
+                          : req.email_status === "FAILED" || req.email_status === "DEAD_LETTER"
+                            ? "danger"
+                            : "indigo"
+                      }
+                    >
+                      <Mail className="h-3 w-3 me-1 inline" />
+                      Email: {req.email_status}
+                    </Badge>
                     {req.duplicate_evidence_warning && (
                       <Badge variant="danger">
                         {isAr ? "تحذير: إيصال مكرر (SHA-256)" : "Warning: Duplicate Receipt Hash"}
@@ -239,20 +301,46 @@ export function AdminPaymentsClient({
                     )}
                   </div>
                   <p className="text-xs text-slate-500 mt-0.5">
-                    {req.target_email} • {req.plan_code} • {req.expected_amount} {req.currency}
+                    {req.target_owner} • {req.target_email}
+                    {req.target_phone ? ` • ${req.target_phone}` : ""} • {req.plan_code} •{" "}
+                    {req.expected_amount} {req.currency}
                   </p>
+                  {req.email_error && (
+                    <p className="text-[11px] text-rose-600 mt-1">
+                      {isAr ? "خطأ إرسال البريد: " : "Email error: "}
+                      {req.email_error}
+                    </p>
+                  )}
                 </div>
 
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => viewEvidence(req)}
-                  disabled={busyId === req.id}
-                >
-                  <Eye className="h-3.5 w-3.5" />
-                  <span>{isAr ? "عرض الإيصال" : "View Screenshot"}</span>
-                </Button>
+                <div className="flex flex-wrap items-center gap-2">
+                  {req.status !== "APPROVED" && req.status !== "REJECTED" && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => retryEmail(req.id)}
+                      disabled={retryingId === req.id}
+                    >
+                      {retryingId === req.id ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <RefreshCw className="h-3.5 w-3.5" />
+                      )}
+                      <span>{isAr ? "إعادة إرسال الإشعار" : "Retry Email"}</span>
+                    </Button>
+                  )}
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => viewEvidence(req)}
+                    disabled={busyId === req.id}
+                  >
+                    <Eye className="h-3.5 w-3.5" />
+                    <span>{isAr ? "عرض الإيصال" : "View Screenshot"}</span>
+                  </Button>
+                </div>
               </div>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-4 rounded-xl bg-zinc-50 border border-zinc-200 p-3 text-xs">
@@ -277,17 +365,48 @@ export function AdminPaymentsClient({
               </div>
 
               {req.status !== "APPROVED" && req.status !== "REJECTED" && (
-                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-1">
-                  <Input
-                    value={reasons[req.id] || ""}
-                    onChange={(e) => setReasons((prev) => ({ ...prev, [req.id]: e.target.value }))}
-                    placeholder={
-                      isAr
-                        ? "ملاحظة / سبب الرفض أو طلب التصحيح (مطلوب عند الرفض)"
-                        : "Rejection reason or correction note (required for reject/correction)"
-                    }
-                    className="flex-1"
-                  />
+                <div className="space-y-3 pt-1 border-t border-zinc-100">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <Input
+                      value={verifiedTxIds[req.id] ?? req.transaction_reference}
+                      onChange={(e) =>
+                        setVerifiedTxIds((prev) => ({ ...prev, [req.id]: e.target.value }))
+                      }
+                      placeholder={
+                        isAr
+                          ? "رقم المرجع البنكي المؤكد من كشف الحساب"
+                          : "Independently verified bank transaction ID"
+                      }
+                      dir="ltr"
+                      className="font-mono text-xs"
+                    />
+                    <Input
+                      value={reasons[req.id] || ""}
+                      onChange={(e) => setReasons((prev) => ({ ...prev, [req.id]: e.target.value }))}
+                      placeholder={
+                        isAr
+                          ? "ملاحظة / سبب الرفض (مطلوب عند الرفض)"
+                          : "Review note or rejection reason (required for reject)"
+                      }
+                    />
+                  </div>
+
+                  <label className="flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(confirmChecks[req.id])}
+                      onChange={(e) =>
+                        setConfirmChecks((prev) => ({ ...prev, [req.id]: e.target.checked }))
+                      }
+                      className="h-4 w-4 rounded border-zinc-300 text-indigo-600"
+                    />
+                    <span>
+                      {isAr
+                        ? "أؤكد أنني تحققت من وصول المبلغ فعلياً في تطبيق البنك / InstaPay."
+                        : "I confirm that I independently verified receipt of funds in InstaPay / bank history."}
+                    </span>
+                  </label>
+
                   <div className="flex flex-wrap gap-2">
                     <Button
                       type="button"
@@ -301,7 +420,17 @@ export function AdminPaymentsClient({
                       ) : (
                         <CheckCircle2 className="h-3.5 w-3.5" />
                       )}
-                      <span>{isAr ? "تأكيد الدفع" : "Approve"}</span>
+                      <span>{isAr ? "تأكيد الدفع" : "Confirm Payment"}</span>
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={busyId === req.id}
+                      onClick={() => review(req.id, "REVIEW_LATER")}
+                    >
+                      <Clock className="h-3.5 w-3.5" />
+                      <span>{isAr ? "مراجعة لاحقاً" : "Review Later"}</span>
                     </Button>
                     <Button
                       type="button"
@@ -321,7 +450,7 @@ export function AdminPaymentsClient({
                       onClick={() => review(req.id, "REJECT")}
                     >
                       <XCircle className="h-3.5 w-3.5" />
-                      <span>{isAr ? "رفض" : "Reject"}</span>
+                      <span>{isAr ? "رفض" : "Reject Payment"}</span>
                     </Button>
                   </div>
                 </div>
