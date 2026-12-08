@@ -8,6 +8,10 @@ import { Card } from "@/components/ui/card";
 
 export const dynamic = "force-dynamic";
 
+function isTokenExpired(expiresAt: string): boolean {
+  return new Date(expiresAt).getTime() <= Date.now();
+}
+
 export default async function AdminEmailActionPage({
   searchParams,
 }: {
@@ -44,11 +48,7 @@ export default async function AdminEmailActionPage({
     .eq("token_digest", digest)
     .maybeSingle();
 
-  if (
-    !tokenRow ||
-    tokenRow.used_at ||
-    new Date(tokenRow.expires_at).getTime() <= Date.now()
-  ) {
+  if (!tokenRow || tokenRow.used_at || isTokenExpired(tokenRow.expires_at)) {
     return (
       <Card className="mx-auto max-w-lg p-6 text-center space-y-3">
         <p className="text-sm font-bold text-amber-800">
