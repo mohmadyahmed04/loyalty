@@ -187,6 +187,8 @@ async def dispatch_payment_approval_notification(
         return {"ok": False, "queued_for_retry": True, "error": "EMAIL_NOT_CONFIGURED"}
 
     review_url = f"{cfg.app_base_url.rstrip('/')}/admin/payments?requestId={payment_request_id}"
+    approve_url = review_url
+    reject_url = review_url
     subject = build_payment_review_email_subject(details["expected_amount"])
     html = build_payment_review_email_html(
         payment_request_id=payment_request_id,
@@ -202,6 +204,8 @@ async def dispatch_payment_approval_notification(
         submitted_at=details.get("submitted_at", ""),
         status=details["status"],
         review_url=review_url,
+        approve_url=approve_url,
+        reject_url=reject_url,
         duplicate_evidence_warning=bool(details.get("duplicate_evidence_warning")),
         duplicate_reference_warning=bool(details.get("duplicate_reference_warning")),
     )

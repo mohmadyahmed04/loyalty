@@ -17,6 +17,7 @@ import {
   notifyAutomationPaymentSubmitted,
   runSubscriptionLifecycleSweepSafe,
 } from "@/lib/webhooks/dispatcher";
+import { sendMerchantDecisionEmail } from "@/lib/email/resend";
 
 function revalidateAdminPaths() {
   revalidatePath("/admin");
@@ -151,6 +152,7 @@ export async function adminReviewPaymentRequestAction(input: unknown) {
       subscription_id?: string | null;
       invitation_id?: string | null;
       owner_email?: string | null;
+      business_name?: string | null;
       period_ends_at?: string | null;
       idempotent_replay?: boolean;
     };
@@ -199,10 +201,23 @@ export async function adminReviewPaymentRequestAction(input: unknown) {
         ? `${getAppBaseUrl()}/merchant-invite/${rawInviteToken}`
         : null;
 
+    let merchantEmailSent = false;
+    if (invitationUrl && res.owner_email) {
+      const mailRes = await sendMerchantDecisionEmail({
+        paymentRequestId: res.payment_request_id,
+        toEmail: res.owner_email,
+        businessName: res.business_name || "Merchant",
+        decision: "APPROVED_INVITE",
+        invitationUrl,
+      });
+      merchantEmailSent = mailRes.delivered;
+    }
+
     return {
       ok: true as const,
       result: res,
       invitationUrl,
+      merchantEmailSent,
     };
   }
 
@@ -242,8 +257,32 @@ export async function adminReviewPaymentRequestAction(input: unknown) {
       },
     });
 
+    const admin = createSupabaseAdminClient();
+    const { data: reqRow } = await admin
+      .from("payment_requests")
+      .select("application:merchant_applications(email, business_name)")
+      .eq("id", parsed.data.paymentRequestId)
+      .maybeSingle();
+    const appObj = reqRow
+      ? Array.isArray(reqRow.application)
+        ? reqRow.application[0]
+        : reqRow.application
+      : null;
+
+    let merchantEmailSent = false;
+    if (appObj?.email) {
+      const mailRes = await sendMerchantDecisionEmail({
+        paymentRequestId: parsed.data.paymentRequestId,
+        toEmail: appObj.email,
+        businessName: appObj.business_name || "Merchant",
+        decision: "REJECTED",
+        reason: parsed.data.reason,
+      });
+      merchantEmailSent = mailRes.delivered;
+    }
+
     revalidateAdminPaths();
-    return { ok: true as const, result: data, invitationUrl: null };
+    return { ok: true as const, result: data, invitationUrl: null, merchantEmailSent };
   }
 
   const { data, error } = await supabase.rpc("admin_request_payment_correction", {
@@ -429,4 +468,44 @@ export async function adminRetryEmailNotificationAction(paymentRequestId: string
   });
   revalidateAdminPaths();
   return res;
+}
+
+export async function adminConfirmEmailTokenAction(input: {
+  token: string;
+  decision: "APPROVE" | "REJECT";
+  verifiedBankTxId?: string;
+  reason?: string;
+}) {
+  await requirePlatformAdmin();
+  const rawToken = (input.token || "").trim();
+  if (rawToken.length < 16) {
+    return { ok: false as const, error: "Invalid action token." };
+  }
+
+  const admin = createSupabaseAdminClient();
+  const digest = sha256Hex(rawToken);
+  const nowIso = new Date().toISOString();
+
+  const { data: consumed, error: consumeErr } = await admin
+    .from("payment_approval_tokens")
+    .update({ used_at: nowIso })
+    .eq("token_digest", digest)
+    .is("used_at", null)
+    .gt("expires_at", nowIso)
+    .select("payment_request_id")
+    .maybeSingle();
+
+  if (consumeErr || !consumed) {
+    return {
+      ok: false as const,
+      error: "This email action link has expired or was already used.",
+    };
+  }
+
+  return adminReviewPaymentRequestAction({
+    paymentRequestId: consumed.payment_request_id,
+    decision: input.decision,
+    verifiedBankTxId: input.verifiedBankTxId || "",
+    reason: input.reason || "",
+  });
 }

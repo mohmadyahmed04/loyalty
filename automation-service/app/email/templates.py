@@ -22,6 +22,8 @@ def build_payment_review_email_html(
     submitted_at: str,
     status: str,
     review_url: str,
+    approve_url: str | None = None,
+    reject_url: str | None = None,
     duplicate_evidence_warning: bool = False,
     duplicate_reference_warning: bool = False,
 ) -> str:
@@ -116,7 +118,17 @@ def build_payment_review_email_html(
           </tr>
         </table>
 
-        <div style="margin:24px 0 8px 0;text-align:center;">
+        {f'''
+        <div style="margin:24px 0 12px 0;text-align:center;">
+          <a href="{escape(approve_url)}" style="display:inline-block;margin:4px;background-color:#059669;color:#FFFFFF;text-decoration:none;font-size:14px;font-weight:700;padding:12px 22px;border-radius:10px;">
+            ✅ تأكيد وقبول الدفع
+          </a>
+          <a href="{escape(reject_url)}" style="display:inline-block;margin:4px;background-color:#DC2626;color:#FFFFFF;text-decoration:none;font-size:14px;font-weight:700;padding:12px 22px;border-radius:10px;">
+            ❌ رفض الدفع
+          </a>
+        </div>
+        ''' if approve_url and reject_url else ''}
+        <div style="margin:8px 0 4px 0;text-align:center;">
           <a href="{escape(review_url)}" style="display:inline-block;background-color:#4F46E5;color:#FFFFFF;text-decoration:none;font-size:15px;font-weight:700;padding:13px 28px;border-radius:10px;">
             مراجعة طلب الدفع
           </a>

@@ -1,5 +1,6 @@
 import "server-only";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { dispatchPaymentApprovalEmailDirect } from "@/lib/email/resend";
 import { getWebhookSigningSecret, signWebhookPayload } from "@/lib/security/tokens";
 
 export async function enqueueWebhookEvent(input: {
@@ -27,44 +28,40 @@ export async function enqueueWebhookEvent(input: {
 export async function notifyAutomationPaymentSubmitted(payload: {
   paymentRequestId: string;
   notificationJobId?: string | null;
-}): Promise<{ delivered: boolean; error?: string }> {
+}): Promise<{ delivered: boolean; providerMessageId?: string; error?: string }> {
   const baseUrl = process.env.AUTOMATION_SERVICE_URL?.trim().replace(/\/+$/, "");
-  if (!baseUrl) {
-    return { delivered: false, error: "AUTOMATION_SERVICE_URL not configured" };
-  }
+  if (baseUrl) {
+    const timestamp = String(Math.floor(Date.now() / 1000));
+    const body = JSON.stringify(payload);
 
-  const timestamp = String(Math.floor(Date.now() / 1000));
-  const body = JSON.stringify(payload);
+    try {
+      const secret =
+        process.env.INTERNAL_SERVICE_SECRET?.trim() || getWebhookSigningSecret();
+      const sig = signWebhookPayload(secret, timestamp, body);
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 5000);
 
-  try {
-    const secret =
-      process.env.INTERNAL_SERVICE_SECRET?.trim() || getWebhookSigningSecret();
-    const sig = signWebhookPayload(secret, timestamp, body);
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 5000);
+      const res = await fetch(`${baseUrl}/internal/events/payment-submitted`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Recall-Timestamp": timestamp,
+          "X-Recall-Signature": `sha256=${sig}`,
+        },
+        body,
+        signal: controller.signal,
+      });
+      clearTimeout(timer);
 
-    const res = await fetch(`${baseUrl}/internal/events/payment-submitted`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Recall-Timestamp": timestamp,
-        "X-Recall-Signature": `sha256=${sig}`,
-      },
-      body,
-      signal: controller.signal,
-    });
-    clearTimeout(timer);
-
-    if (!res.ok) {
-      return { delivered: false, error: `HTTP ${res.status}` };
+      if (res.ok) {
+        return { delivered: true };
+      }
+    } catch {
+      // Fall through to direct server-side Resend dispatch
     }
-    return { delivered: true };
-  } catch (err) {
-    return {
-      delivered: false,
-      error: err instanceof Error ? err.message : "Automation service unreachable",
-    };
   }
+
+  return dispatchPaymentApprovalEmailDirect(payload.paymentRequestId);
 }
 
 export async function dispatchPendingWebhookEvents(limit = 20): Promise<{
