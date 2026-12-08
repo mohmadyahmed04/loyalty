@@ -28,7 +28,7 @@ export default async function MerchantSubscriptionPage() {
       )
       .eq("organization_id", orgId)
       .maybeSingle(),
-    admin.rpc("get_public_instapay_config"),
+    admin.rpc("get_public_billing_instructions"),
     supabase
       .from("payment_requests")
       .select(

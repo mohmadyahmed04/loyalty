@@ -344,15 +344,26 @@ export async function adminUpdateInstapayConfigAction(input: unknown) {
     return { ok: false as const, error: parsed.error.issues[0]?.message || "Invalid settings" };
   }
 
+  const { starter_price_egp, ...configValue } = parsed.data;
   const admin = createSupabaseAdminClient();
   const { error } = await admin.from("platform_settings").upsert({
     key: "instapay_payment_config",
-    value: parsed.data,
+    value: configValue,
     updated_by: auth.user.id,
   });
 
   if (error) {
     return { ok: false as const, error: error.message };
+  }
+
+  if (typeof starter_price_egp === "number" && Number.isFinite(starter_price_egp)) {
+    const { error: planErr } = await admin
+      .from("plans")
+      .update({ price_egp: starter_price_egp })
+      .eq("code", "starter");
+    if (planErr) {
+      return { ok: false as const, error: planErr.message };
+    }
   }
 
   await admin.from("audit_logs").insert({
@@ -361,12 +372,19 @@ export async function adminUpdateInstapayConfigAction(input: unknown) {
     action: "ADMIN_INSTAPAY_SETTINGS_UPDATED",
     target_type: "platform_settings",
     metadata: {
-      instapay_handle: parsed.data.instapay_handle,
-      recipient_name: parsed.data.recipient_name,
+      payment_method: configValue.payment_method,
+      transfer_type: configValue.transfer_type,
+      recipient_phone: configValue.recipient_phone,
+      ipa_enabled: configValue.ipa_enabled,
+      recipient_ipa: configValue.recipient_ipa,
+      recipient_name: configValue.recipient_name,
+      starter_price_egp: starter_price_egp ?? null,
     },
   });
 
   revalidatePath("/apply");
+  revalidatePath("/subscribe");
+  revalidatePath("/pricing");
   revalidateAdminPaths();
   return { ok: true as const };
 }

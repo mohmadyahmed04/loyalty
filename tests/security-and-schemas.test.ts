@@ -27,6 +27,7 @@ import {
   cardSecurityActionSchema,
   customerEnrollmentSchema,
   customerRecoverySchema,
+  instapayConfigSchema,
   loyaltyOfferConfigSchema,
   merchantApplicationSchema,
   paymentRequestSchema,
@@ -351,5 +352,23 @@ describe("System card templates, schemas, and future Wallet adapters", () => {
     const sig = signWebhookPayload(secret, ts, payload);
     expect(verifyWebhookSignature(secret, ts, payload, sig)).toBe(true);
     expect(verifyWebhookSignature(secret, ts, payload, "sha256=deadbeef")).toBe(false);
+
+    // InstaPay mobile-number config requires phone, NOT IPA or unverified recipient name
+    const instaOk = instapayConfigSchema.safeParse({
+      recipient_phone: "01122380962",
+    });
+    expect(instaOk.success).toBe(true);
+    if (instaOk.success) {
+      expect(instaOk.data.transfer_type).toBe("MOBILE_NUMBER");
+      expect(instaOk.data.recipient_ipa).toBeNull();
+      expect(instaOk.data.ipa_enabled).toBe(false);
+      expect(instaOk.data.recipient_name).toBeNull();
+    }
+
+    expect(
+      instapayConfigSchema.safeParse({
+        recipient_phone: "12345",
+      }).success,
+    ).toBe(false);
   });
 });

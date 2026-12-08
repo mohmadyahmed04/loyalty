@@ -131,12 +131,16 @@ INSERT INTO public.platform_settings (key, value)
 VALUES (
   'instapay_payment_config',
   jsonb_build_object(
-    'recipient_name', 'RECALL SaaS Payments',
-    'instapay_handle', 'recall.pay@instapay',
-    'wallet_phone', '',
+    'payment_method', 'INSTAPAY',
+    'transfer_type', 'MOBILE_NUMBER',
+    'recipient_phone', '01122380962',
+    'recipient_ipa', NULL,
+    'ipa_enabled', false,
+    'recipient_name', NULL,
+    'enabled_payment_methods', jsonb_build_array('INSTAPAY'),
     'bank_name', 'InstaPay Egypt',
-    'instructions_en', 'Transfer the exact subscription amount in EGP via InstaPay, then submit your sender name, transaction reference, transfer date, and receipt screenshot for manual verification.',
-    'instructions_ar', 'حوّل مبلغ الباقة بالضبط بالجنيه المصري عبر إنستا باي (InstaPay)، ثم أدخل اسم المُحوّل ورقم مرجع العملية وتاريخ التحويل وارفع صورة الإيصال ليقوم فريق الإدارة بمراجعته وتفعيل حسابك.'
+    'instructions_en', 'Open the InstaPay app, choose Send Money, and select Transfer to a Mobile Number linked to InstaPay. Enter 01122380962, verify the recipient name before transferring 300 EGP, then upload your transfer receipt screenshot.',
+    'instructions_ar', 'افتح تطبيق إنستاباي، اختر إرسال نقود، ثم اختر التحويل إلى رقم موبايل مرتبط بإنستاباي. أدخل الرقم 01122380962، وتأكد من اسم المستلم الصحيح قبل تحويل مبلغ 300 جنيه، ثم ارفع صورة إيصال التحويل.'
   )
 )
 ON CONFLICT (key) DO NOTHING;
@@ -1425,12 +1429,16 @@ AS $$
   SELECT COALESCE(
     (SELECT value FROM public.platform_settings WHERE key = 'instapay_payment_config'),
     jsonb_build_object(
-      'recipient_name', 'RECALL SaaS Payments',
-      'instapay_handle', 'recall.pay@instapay',
-      'wallet_phone', '',
+      'payment_method', 'INSTAPAY',
+      'transfer_type', 'MOBILE_NUMBER',
+      'recipient_phone', '01122380962',
+      'recipient_ipa', NULL,
+      'ipa_enabled', false,
+      'recipient_name', NULL,
+      'enabled_payment_methods', jsonb_build_array('INSTAPAY'),
       'bank_name', 'InstaPay Egypt',
-      'instructions_en', 'Transfer the exact subscription amount in EGP via InstaPay.',
-      'instructions_ar', 'حوّل قيمة الباقة بالضبط عبر إنستا باي.'
+      'instructions_en', 'Open the InstaPay app, choose Send Money, and select Transfer to a Mobile Number linked to InstaPay. Enter 01122380962, verify the recipient name before transferring 300 EGP, then upload your transfer receipt screenshot.',
+      'instructions_ar', 'افتح تطبيق إنستاباي، اختر إرسال نقود، ثم اختر التحويل إلى رقم موبايل مرتبط بإنستاباي. أدخل الرقم 01122380962، وتأكد من اسم المستلم الصحيح قبل تحويل مبلغ 300 جنيه، ثم ارفع صورة إيصال التحويل.'
     )
   );
 $$;

@@ -82,6 +82,7 @@ describe("PostgreSQL Migrations, RLS Tenant Isolation, Concurrency & Acceptance 
     const m4 = fs.readFileSync(path.join(migrationsDir, "0004_persistent_cards_visits_recovery.sql"), "utf8");
     const m5 = fs.readFileSync(path.join(migrationsDir, "0005_saas_billing_rbac_upgrade.sql"), "utf8");
     const m6 = fs.readFileSync(path.join(migrationsDir, "0006_whatsapp_python_automation_and_fraud.sql"), "utf8");
+    const m7 = fs.readFileSync(path.join(migrationsDir, "0007_instapay_mobile_payment_config.sql"), "utf8");
 
     await db.exec(m1);
     await db.exec(m2);
@@ -89,6 +90,7 @@ describe("PostgreSQL Migrations, RLS Tenant Isolation, Concurrency & Acceptance 
     await db.exec(m4);
     await db.exec(m5);
     await db.exec(m6);
+    await db.exec(m7);
 
     // Grant authenticated/anon schema privileges mirroring Supabase defaults
     await db.exec(`
@@ -842,5 +844,25 @@ describe("PostgreSQL Migrations, RLS Tenant Isolation, Concurrency & Acceptance 
     }>(`SELECT public.admin_get_platform_stats() AS data`);
     expect(adminStats.rows[0].data.total_registered_merchants).toBe(2);
     expect(adminStats.rows[0].data.actual_collected_revenue).toBe(900);
+
+    // 6. Authoritative InstaPay Mobile Number config (no unverified IPA / recipient name)
+    const billingCfg = await db.query<{
+      data: {
+        payment_method: string;
+        transfer_type: string;
+        recipient_phone: string;
+        recipient_ipa: string | null;
+        ipa_enabled: boolean;
+        recipient_name: string | null;
+        instructions_ar: string;
+      };
+    }>(`SELECT public.get_public_billing_instructions() AS data`);
+    expect(billingCfg.rows[0].data.payment_method).toBe("INSTAPAY");
+    expect(billingCfg.rows[0].data.transfer_type).toBe("MOBILE_NUMBER");
+    expect(billingCfg.rows[0].data.recipient_phone).toBe("01122380962");
+    expect(billingCfg.rows[0].data.recipient_ipa).toBeNull();
+    expect(billingCfg.rows[0].data.ipa_enabled).toBe(false);
+    expect(billingCfg.rows[0].data.recipient_name).toBeNull();
+    expect(billingCfg.rows[0].data.instructions_ar).toContain("01122380962");
   });
 });

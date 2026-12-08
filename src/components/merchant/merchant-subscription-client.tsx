@@ -48,9 +48,11 @@ export function MerchantSubscriptionClient({
   operational: boolean;
   activeProgramsCount: number;
   instapayConfig: {
-    ipa?: string;
-    recipient_name?: string;
-    wallet_phone?: string;
+    recipient_phone?: string | null;
+    recipient_ipa?: string | null;
+    ipa_enabled?: boolean;
+    recipient_name?: string | null;
+    wallet_phone?: string | null;
     instructions_en?: string;
     instructions_ar?: string;
   };
@@ -92,13 +94,24 @@ export function MerchantSubscriptionClient({
   const [submitting, setSubmitting] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [success, setSuccess] = React.useState<string | null>(null);
-  const [copiedIpa, setCopiedIpa] = React.useState(false);
+  const [copiedPhone, setCopiedPhone] = React.useState(false);
+  const [copiedAmount, setCopiedAmount] = React.useState(false);
 
-  async function copyIpa() {
-    if (!instapayConfig.ipa) return;
-    await navigator.clipboard.writeText(instapayConfig.ipa);
-    setCopiedIpa(true);
-    setTimeout(() => setCopiedIpa(false), 2000);
+  const recipientPhone =
+    instapayConfig.recipient_phone?.trim() ||
+    instapayConfig.wallet_phone?.trim() ||
+    "01122380962";
+
+  async function copyPhone() {
+    await navigator.clipboard.writeText(recipientPhone);
+    setCopiedPhone(true);
+    setTimeout(() => setCopiedPhone(false), 2000);
+  }
+
+  async function copyAmount() {
+    await navigator.clipboard.writeText(String(plan.price_egp));
+    setCopiedAmount(true);
+    setTimeout(() => setCopiedAmount(false), 2000);
   }
 
   async function handleRenewalSubmit(e: React.FormEvent) {
@@ -256,28 +269,49 @@ export function MerchantSubscriptionClient({
           </p>
 
           <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-4 space-y-2.5 text-xs">
-            <div>
-              <span className="text-slate-500">{isAr ? "المبلغ:" : "Amount:"} </span>
-              <strong>
-                {plan.price_egp} {plan.currency}
-              </strong>
-            </div>
             <div className="flex items-center justify-between gap-2">
-              <span className="font-mono font-semibold text-slate-900" dir="ltr">
-                {instapayConfig.ipa || "—"}
-              </span>
-              {instapayConfig.ipa && (
-                <Button type="button" size="sm" variant="outline" onClick={copyIpa}>
-                  {copiedIpa ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
-                </Button>
-              )}
+              <div>
+                <span className="text-slate-500">{isAr ? "المبلغ المطلوب: " : "Amount: "}</span>
+                <strong>
+                  {plan.price_egp} {isAr ? "جنيه" : plan.currency}
+                </strong>
+              </div>
+              <Button type="button" size="sm" variant="outline" onClick={copyAmount}>
+                {copiedAmount ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
+              </Button>
             </div>
-            {instapayConfig.recipient_name && (
+            <p className="text-slate-600">
+              {isAr ? "طريقة التحويل: رقم الموبايل عبر InstaPay" : "Method: Mobile Number via InstaPay"}
+            </p>
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <span className="text-slate-500">{isAr ? "رقم التحويل: " : "Phone: "}</span>
+                <span className="font-mono font-bold text-slate-900" dir="ltr">
+                  {recipientPhone}
+                </span>
+              </div>
+              <Button type="button" size="sm" variant="outline" onClick={copyPhone}>
+                {copiedPhone ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
+              </Button>
+            </div>
+            {instapayConfig.recipient_name?.trim() && (
               <p className="text-slate-600">
-                {isAr ? "المستلم: " : "Recipient: "}
+                {isAr ? "اسم المستلم: " : "Recipient: "}
                 <strong>{instapayConfig.recipient_name}</strong>
               </p>
             )}
+            {instapayConfig.ipa_enabled && instapayConfig.recipient_ipa?.trim() && (
+              <p className="text-slate-600 font-mono" dir="ltr">
+                IPA: {instapayConfig.recipient_ipa}
+              </p>
+            )}
+            <p className="text-[11px] text-slate-600 leading-relaxed pt-1 border-t border-zinc-200/70">
+              {isAr
+                ? instapayConfig.instructions_ar ||
+                  "افتح تطبيق إنستاباي، اختر إرسال نقود، ثم اختر التحويل إلى رقم موبايل مرتبط بإنستاباي. أدخل الرقم 01122380962، وتأكد من اسم المستلم الصحيح قبل تحويل مبلغ 300 جنيه، ثم ارفع صورة إيصال التحويل."
+                : instapayConfig.instructions_en ||
+                  "Open InstaPay, choose Send Money -> Mobile Number 01122380962, verify the recipient name before transferring 300 EGP, then upload your receipt."}
+            </p>
           </div>
         </Card>
 

@@ -15,9 +15,14 @@ export function AdminSettingsClient({
 }: {
   locale: AppLocale;
   initialConfig: {
-    instapay_handle: string;
+    payment_method: "INSTAPAY";
+    transfer_type: "MOBILE_NUMBER" | "IPA";
+    recipient_phone: string;
+    recipient_ipa: string;
+    ipa_enabled: boolean;
     recipient_name: string;
-    wallet_phone: string;
+    enabled_payment_methods: Array<"INSTAPAY">;
+    starter_price_egp: number;
     bank_name: string;
     instructions_en: string;
     instructions_ar: string;
@@ -53,50 +58,106 @@ export function AdminSettingsClient({
         </h1>
         <p className="text-sm text-slate-500">
           {isAr
-            ? "يتم عرض هذه البيانات للتجار المتقدمين وأصحاب الاشتراكات أثناء السداد والتجديد."
-            : "These details are displayed on applicant and merchant renewal InstaPay payment screens."}
+            ? "يتم عرض رقم التحويل والتعليمات المعتمدة للتجار أثناء الاشتراك والتجديد. لا يتم عرض اسم المستلم أو IPA إلا بعد تفعيلهما."
+            : "Displayed on merchant checkout and renewal screens. Recipient name and IPA stay hidden unless explicitly verified and enabled."}
         </p>
       </div>
 
       <Card className="p-6">
         <form onSubmit={handleSave} className="space-y-4">
-          {error && <p className="text-xs text-rose-600">{error}</p>}
-
-          <div className="space-y-1.5">
-            <Label>{isAr ? "عنوان InstaPay (IPA)" : "InstaPay Handle / Address (IPA)"}</Label>
-            <Input
-              value={form.instapay_handle}
-              onChange={(e) => setForm((p) => ({ ...p, instapay_handle: e.target.value }))}
-              required
-              dir="ltr"
-            />
-          </div>
+          {error && (
+            <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-medium text-rose-700">
+              {error}
+            </div>
+          )}
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <Label>{isAr ? "اسم المستلم" : "Recipient Name"}</Label>
+              <Label>{isAr ? "رقم الموبايل المستلم (InstaPay)" : "InstaPay Recipient Phone"}</Label>
               <Input
-                value={form.recipient_name}
-                onChange={(e) => setForm((p) => ({ ...p, recipient_name: e.target.value }))}
+                value={form.recipient_phone}
+                onChange={(e) => setForm((p) => ({ ...p, recipient_phone: e.target.value }))}
+                placeholder="01122380962"
                 required
+                dir="ltr"
               />
             </div>
 
             <div className="space-y-1.5">
-              <Label>{isAr ? "رقم الهاتف / المحفظة" : "Wallet / Phone (optional)"}</Label>
+              <Label>{isAr ? "سعر باقة Starter (جنيه/شهر)" : "Starter Subscription Price (EGP)"}</Label>
               <Input
-                value={form.wallet_phone}
-                onChange={(e) => setForm((p) => ({ ...p, wallet_phone: e.target.value }))}
+                type="number"
+                min={1}
+                value={form.starter_price_egp}
+                onChange={(e) =>
+                  setForm((p) => ({ ...p, starter_price_egp: Number(e.target.value) || 300 }))
+                }
+                required
                 dir="ltr"
               />
             </div>
           </div>
 
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label>
+                {isAr ? "اسم المستلم الموثق (اختياري)" : "Verified Recipient Name (optional)"}
+              </Label>
+              <Input
+                value={form.recipient_name}
+                onChange={(e) => setForm((p) => ({ ...p, recipient_name: e.target.value }))}
+                placeholder={isAr ? "اتركه فارغاً إذا لم يُوثق بعد" : "Leave blank until verified"}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label>{isAr ? "اسم البنك / القناة" : "Channel Label"}</Label>
+              <Input
+                value={form.bank_name}
+                onChange={(e) => setForm((p) => ({ ...p, bank_name: e.target.value }))}
+              />
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-4 space-y-3">
+            <label className="flex items-center gap-2 text-xs font-semibold text-slate-800 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={form.ipa_enabled}
+                onChange={(e) =>
+                  setForm((p) => ({
+                    ...p,
+                    ipa_enabled: e.target.checked,
+                    transfer_type: e.target.checked ? "IPA" : "MOBILE_NUMBER",
+                  }))
+                }
+                className="h-4 w-4 rounded border-zinc-300 text-indigo-600"
+              />
+              <span>
+                {isAr
+                  ? "تفعيل عرض عنوان IPA اختياري (افتراضياً معطّل — التحويل برقم الموبايل فقط)"
+                  : "Enable optional IPA address display (disabled by default; uses Mobile Number)"}
+              </span>
+            </label>
+
+            {form.ipa_enabled && (
+              <div className="space-y-1.5">
+                <Label>{isAr ? "عنوان IPA الاختياري" : "Optional IPA Address"}</Label>
+                <Input
+                  value={form.recipient_ipa}
+                  onChange={(e) => setForm((p) => ({ ...p, recipient_ipa: e.target.value }))}
+                  placeholder="handle@instapay"
+                  dir="ltr"
+                />
+              </div>
+            )}
+          </div>
+
           <div className="space-y-1.5">
-            <Label>{isAr ? "اسم البنك / القناة" : "Bank / Channel Label"}</Label>
-            <Input
-              value={form.bank_name}
-              onChange={(e) => setForm((p) => ({ ...p, bank_name: e.target.value }))}
+            <Label>التعليمات (AR)</Label>
+            <Textarea
+              value={form.instructions_ar}
+              onChange={(e) => setForm((p) => ({ ...p, instructions_ar: e.target.value }))}
             />
           </div>
 
@@ -105,14 +166,6 @@ export function AdminSettingsClient({
             <Textarea
               value={form.instructions_en}
               onChange={(e) => setForm((p) => ({ ...p, instructions_en: e.target.value }))}
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <Label>التعليمات (AR)</Label>
-            <Textarea
-              value={form.instructions_ar}
-              onChange={(e) => setForm((p) => ({ ...p, instructions_ar: e.target.value }))}
             />
           </div>
 

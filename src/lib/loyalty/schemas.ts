@@ -203,9 +203,31 @@ export const adminPlanUpsertSchema = z.object({
 });
 
 export const instapayConfigSchema = z.object({
-  instapay_handle: z.string().trim().min(3, "InstaPay address (IPA) is required").max(120),
-  recipient_name: z.string().trim().min(2, "Recipient name is required").max(120),
-  wallet_phone: z.string().trim().max(40).optional().default(""),
+  payment_method: z.literal("INSTAPAY").default("INSTAPAY"),
+  transfer_type: z.enum(["MOBILE_NUMBER", "IPA"]).default("MOBILE_NUMBER"),
+  recipient_phone: z
+    .string()
+    .trim()
+    .regex(/^01[0125]\d{8}$/, "Enter a valid Egyptian mobile number (e.g. 01122380962)"),
+  recipient_ipa: z
+    .string()
+    .trim()
+    .max(120)
+    .nullable()
+    .optional()
+    .default(null)
+    .transform((v) => (v && v.length > 0 ? v : null)),
+  ipa_enabled: z.boolean().default(false),
+  recipient_name: z
+    .string()
+    .trim()
+    .max(120)
+    .nullable()
+    .optional()
+    .default(null)
+    .transform((v) => (v && v.length > 0 ? v : null)),
+  enabled_payment_methods: z.array(z.enum(["INSTAPAY"])).min(1).default(["INSTAPAY"]),
+  starter_price_egp: z.coerce.number().min(1).max(100000).optional(),
   bank_name: z.string().trim().max(80).optional().default("InstaPay Egypt"),
   instructions_en: z.string().trim().max(1000).optional().default(""),
   instructions_ar: z.string().trim().max(1000).optional().default(""),

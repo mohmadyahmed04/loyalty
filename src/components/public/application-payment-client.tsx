@@ -17,13 +17,22 @@ import { Badge, Card } from "@/components/ui/card";
 import { Input, Label } from "@/components/ui/input";
 
 export interface InstapayRecipientInfo {
-  instapay_handle?: string;
-  recipient_name?: string;
-  wallet_phone?: string;
+  payment_method?: string;
+  transfer_type?: string;
+  recipient_phone?: string | null;
+  recipient_ipa?: string | null;
+  ipa_enabled?: boolean;
+  recipient_name?: string | null;
+  wallet_phone?: string | null;
   bank_name?: string;
   instructions_en?: string;
   instructions_ar?: string;
 }
+
+const DEFAULT_AR_INSTRUCTIONS =
+  "افتح تطبيق إنستاباي، اختر إرسال نقود، ثم اختر التحويل إلى رقم موبايل مرتبط بإنستاباي. أدخل الرقم 01122380962، وتأكد من اسم المستلم الصحيح قبل تحويل مبلغ 300 جنيه، ثم ارفع صورة إيصال التحويل.";
+const DEFAULT_EN_INSTRUCTIONS =
+  "Open the InstaPay app, choose Send Money, and select Transfer to a Mobile Number linked to InstaPay. Enter 01122380962, verify the recipient name before transferring 300 EGP, then upload your transfer receipt screenshot.";
 
 export interface ApplicationStatusBundle {
   application: {
@@ -86,16 +95,38 @@ export function ApplicationPaymentClient({
   const [submitting, setSubmitting] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [submittedOk, setSubmittedOk] = React.useState(false);
+  const [copiedPhone, setCopiedPhone] = React.useState(false);
+  const [copiedAmount, setCopiedAmount] = React.useState(false);
   const [copiedIpa, setCopiedIpa] = React.useState(false);
+
+  const recipientPhone =
+    instapay_config.recipient_phone?.trim() ||
+    instapay_config.wallet_phone?.trim() ||
+    "01122380962";
+  const amountValue = String(Number(plan.price_egp));
+  const showIpa = Boolean(instapay_config.ipa_enabled && instapay_config.recipient_ipa?.trim());
 
   const canUpload =
     application.status === "PENDING_PAYMENT" ||
     application.status === "CORRECTION_REQUIRED" ||
     application.status === "REJECTED";
 
+  async function copyPhone() {
+    await navigator.clipboard.writeText(recipientPhone);
+    setCopiedPhone(true);
+    setTimeout(() => setCopiedPhone(false), 2000);
+  }
+
+  async function copyAmount() {
+    await navigator.clipboard.writeText(amountValue);
+    setCopiedAmount(true);
+    setTimeout(() => setCopiedAmount(false), 2000);
+  }
+
   async function copyIpa() {
-    if (!instapay_config.instapay_handle) return;
-    await navigator.clipboard.writeText(instapay_config.instapay_handle);
+    const ipa = instapay_config.recipient_ipa?.trim();
+    if (!ipa) return;
+    await navigator.clipboard.writeText(ipa);
     setCopiedIpa(true);
     setTimeout(() => setCopiedIpa(false), 2000);
   }
@@ -244,37 +275,65 @@ export function ApplicationPaymentClient({
           <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-4 space-y-3 text-sm">
             <div>
               <p className="text-[11px] text-slate-500">
-                {isAr ? "المبلغ المطلوب تحويله" : "Exact Transfer Amount"}
+                {isAr ? "المبلغ المطلوب" : "Required Amount"}
               </p>
-              <p className="text-xl font-bold text-slate-900">
-                {Number(plan.price_egp)} {plan.currency}
+              <div className="mt-1 flex items-center justify-between gap-2 rounded-lg border border-zinc-200 bg-white px-3 py-2">
+                <span className="text-base font-bold text-slate-900">
+                  {Number(plan.price_egp)} {isAr ? "جنيه" : plan.currency}
+                </span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={copyAmount}
+                  aria-label={isAr ? "نسخ المبلغ" : "Copy amount"}
+                >
+                  {copiedAmount ? (
+                    <Check className="h-3.5 w-3.5 text-emerald-600" />
+                  ) : (
+                    <Copy className="h-3.5 w-3.5" />
+                  )}
+                </Button>
+              </div>
+            </div>
+
+            <div>
+              <p className="text-[11px] text-slate-500">
+                {isAr ? "طريقة التحويل" : "Transfer Method"}
+              </p>
+              <p className="mt-0.5 text-xs font-semibold text-slate-900">
+                {isAr ? "رقم الموبايل عبر InstaPay" : "Mobile Phone Number via InstaPay"}
               </p>
             </div>
 
             <div>
               <p className="text-[11px] text-slate-500">
-                {isAr ? "عنوان إنستاباي (IPA)" : "InstaPay Address (IPA)"}
+                {isAr ? "رقم التحويل" : "Recipient Mobile Number"}
               </p>
               <div className="mt-1 flex items-center justify-between gap-2 rounded-lg border border-zinc-200 bg-white px-3 py-2">
-                <span className="font-mono text-xs font-semibold text-slate-900" dir="ltr">
-                  {instapay_config.instapay_handle || "—"}
+                <span className="font-mono text-sm font-bold text-slate-900" dir="ltr">
+                  {recipientPhone}
                 </span>
-                {instapay_config.instapay_handle && (
-                  <Button type="button" size="sm" variant="ghost" onClick={copyIpa}>
-                    {copiedIpa ? (
-                      <Check className="h-3.5 w-3.5 text-emerald-600" />
-                    ) : (
-                      <Copy className="h-3.5 w-3.5" />
-                    )}
-                  </Button>
-                )}
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={copyPhone}
+                  aria-label={isAr ? "نسخ رقم التحويل" : "Copy phone number"}
+                >
+                  {copiedPhone ? (
+                    <Check className="h-3.5 w-3.5 text-emerald-600" />
+                  ) : (
+                    <Copy className="h-3.5 w-3.5" />
+                  )}
+                </Button>
               </div>
             </div>
 
-            {instapay_config.recipient_name && (
+            {instapay_config.recipient_name?.trim() && (
               <div>
                 <p className="text-[11px] text-slate-500">
-                  {isAr ? "اسم المستلم" : "Recipient Name"}
+                  {isAr ? "اسم المستلم" : "Verified Recipient Name"}
                 </p>
                 <p className="text-xs font-semibold text-slate-900">
                   {instapay_config.recipient_name}
@@ -282,20 +341,31 @@ export function ApplicationPaymentClient({
               </div>
             )}
 
-            {instapay_config.wallet_phone && (
+            {showIpa && (
               <div>
                 <p className="text-[11px] text-slate-500">
-                  {isAr ? "رقم المحفظة / الهاتف" : "Recipient Phone"}
+                  {isAr ? "عنوان إنستاباي (IPA)" : "InstaPay Address (IPA)"}
                 </p>
-                <p className="text-xs font-mono text-slate-800" dir="ltr">
-                  {instapay_config.wallet_phone}
-                </p>
+                <div className="mt-1 flex items-center justify-between gap-2 rounded-lg border border-zinc-200 bg-white px-3 py-2">
+                  <span className="font-mono text-xs font-semibold text-slate-900" dir="ltr">
+                    {instapay_config.recipient_ipa}
+                  </span>
+                  <Button type="button" size="sm" variant="ghost" onClick={copyIpa}>
+                    {copiedIpa ? (
+                      <Check className="h-3.5 w-3.5 text-emerald-600" />
+                    ) : (
+                      <Copy className="h-3.5 w-3.5" />
+                    )}
+                  </Button>
+                </div>
               </div>
             )}
           </div>
 
-          <p className="text-xs text-slate-600 leading-relaxed">
-            {isAr ? instapay_config.instructions_ar : instapay_config.instructions_en}
+          <p className="text-xs text-slate-700 leading-relaxed">
+            {isAr
+              ? instapay_config.instructions_ar || DEFAULT_AR_INSTRUCTIONS
+              : instapay_config.instructions_en || DEFAULT_EN_INSTRUCTIONS}
           </p>
         </Card>
 
