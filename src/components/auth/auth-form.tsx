@@ -101,7 +101,7 @@ export function AuthForm({
         router.refresh();
         return;
       } else {
-        const { error: signInError } = await supabase.auth.signInWithPassword({
+        const { data: signInData, error: signInError } = await supabase.auth.signInWithPassword({
           email: email.trim(),
           password,
         });
@@ -111,7 +111,19 @@ export function AuthForm({
           return;
         }
 
-        const target = sanitizeNextPath(nextPath, "/merchant");
+        let defaultDest = "/merchant";
+        if (signInData.user) {
+          const { data: prof } = await supabase
+            .from("profiles")
+            .select("platform_role")
+            .eq("user_id", signInData.user.id)
+            .maybeSingle();
+          if (prof?.platform_role === "PLATFORM_ADMIN") {
+            defaultDest = "/admin";
+          }
+        }
+
+        const target = sanitizeNextPath(nextPath, defaultDest);
         router.push(target);
         router.refresh();
       }

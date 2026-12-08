@@ -51,13 +51,13 @@ export function SiteHeader({
               <Button asChild variant="primary" size="sm">
                 <Link
                   href={
-                    auth.membership?.role === "STAFF"
-                      ? "/merchant/scanner"
-                      : auth.membership?.role === "OWNER"
-                        ? "/merchant"
-                        : auth.profile.platform_role === "PLATFORM_ADMIN"
-                          ? "/admin"
-                          : "/apply"
+                    auth.profile.platform_role === "PLATFORM_ADMIN"
+                      ? "/admin"
+                      : auth.membership?.role === "STAFF"
+                        ? "/merchant/scanner"
+                        : auth.membership?.role === "OWNER"
+                          ? "/merchant"
+                          : "/merchant/onboarding"
                   }
                 >
                   {auth.membership?.role === "STAFF" ? t.nav.scanner : t.nav.dashboard}

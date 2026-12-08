@@ -125,10 +125,10 @@ export async function requireAuthenticatedUser(): Promise<AuthContext> {
 
 export async function requireMerchantOwner(): Promise<AuthContext & { membership: ActiveMembership }> {
   const ctx = await requireAuthenticatedUser();
+  if (ctx.profile.platform_role === "PLATFORM_ADMIN") {
+    redirect("/admin");
+  }
   if (!ctx.membership) {
-    if (ctx.profile.platform_role === "PLATFORM_ADMIN") {
-      redirect("/admin");
-    }
     redirect("/merchant/onboarding");
   }
   if (ctx.membership.role !== "OWNER") {

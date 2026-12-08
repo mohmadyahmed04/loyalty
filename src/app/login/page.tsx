@@ -15,10 +15,10 @@ export default async function LoginPage({
   ]);
 
   if (auth) {
-    if (auth.profile.platform_role === "PLATFORM_ADMIN" && !auth.membership) {
+    if (auth.profile.platform_role === "PLATFORM_ADMIN") {
       redirect("/admin");
     }
-    if (!auth.membership) redirect("/apply");
+    if (!auth.membership) redirect("/merchant/onboarding");
     if (auth.membership.role === "STAFF") redirect("/merchant/scanner");
     redirect("/merchant");
   }
