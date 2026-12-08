@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import type { AppLocale } from "@/config/brand";
 import {
+  adminResendMerchantActivationEmailAction,
   adminRetryEmailNotificationAction,
   adminReviewPaymentRequestAction,
 } from "@/actions/admin";
@@ -45,6 +46,7 @@ export interface PaymentRequestQueueRow {
   email_status: string;
   email_message_id: string | null;
   email_error: string | null;
+  invitation_status?: string | null;
   created_at: string;
   target_name: string;
   target_owner: string;
@@ -165,6 +167,36 @@ export function AdminPaymentsClient({
       setError(res.error || (isAr ? "تعذر إعادة إرسال البريد الإلكتروني." : "Email retry failed."));
     } else {
       setNotice(isAr ? "تم إرسال إشعار البريد بنجاح." : "Notification email dispatched.");
+    }
+    router.refresh();
+  }
+
+  async function resendActivation(reqId: string) {
+    setRetryingId(reqId);
+    setError(null);
+    setNotice(null);
+    const res = await adminResendMerchantActivationEmailAction(reqId);
+    setRetryingId(null);
+    if (!res.ok) {
+      setError(res.error || (isAr ? "تعذر إعادة إرسال رابط التفعيل." : "Failed to resend activation email."));
+      return;
+    }
+    if (res.invitationUrl) {
+      setIssuedInviteUrl(res.invitationUrl);
+    }
+    if (res.delivered) {
+      setNotice(
+        isAr
+          ? "تم إرسال بريد تفعيل حساب التاجر بنجاح عبر SMTP."
+          : "Merchant activation email dispatched via SMTP.",
+      );
+    } else {
+      setError(
+        res.error ||
+          (isAr
+            ? "تم تحديث رابط التفعيل لكن تعذر إرسال البريد. انسخ الرابط أدناه."
+            : "Activation link refreshed, but SMTP delivery failed. Copy the fallback link above."),
+      );
     }
     router.refresh();
   }
@@ -314,6 +346,24 @@ export function AdminPaymentsClient({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
+                  {req.status === "APPROVED" &&
+                    req.purpose === "INITIAL_SUBSCRIPTION" &&
+                    req.invitation_status !== "ACCEPTED" && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => resendActivation(req.id)}
+                        disabled={retryingId === req.id}
+                      >
+                        {retryingId === req.id ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Mail className="h-3.5 w-3.5" />
+                        )}
+                        <span>{isAr ? "إعادة إرسال رابط التفعيل" : "Resend Activation Email"}</span>
+                      </Button>
+                    )}
                   {req.status !== "APPROVED" && req.status !== "REJECTED" && (
                     <Button
                       type="button"

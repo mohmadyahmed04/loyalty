@@ -509,3 +509,116 @@ export async function adminConfirmEmailTokenAction(input: {
     reason: input.reason || "",
   });
 }
+
+export async function adminResendMerchantActivationEmailAction(paymentRequestId: string) {
+  const auth = await requirePlatformAdmin();
+  const parsedId = z.string().uuid().safeParse(paymentRequestId);
+  if (!parsedId.success) {
+    return { ok: false as const, error: "Invalid payment request id." };
+  }
+
+  const admin = createSupabaseAdminClient();
+  const { data: rl } = await admin.rpc("check_and_increment_rate_limit", {
+    p_bucket_key: `resend-invite:${parsedId.data}`,
+    p_window_seconds: 3600,
+    p_max_requests: 5,
+  });
+
+  if (rl && (rl as { allowed?: boolean }).allowed === false) {
+    return {
+      ok: false as const,
+      error: "Rate limit exceeded (max 5 activation email resends per hour for this request).",
+    };
+  }
+
+  const { data: reqRow, error: reqErr } = await admin
+    .from("payment_requests")
+    .select(
+      "id, purpose, status, application_id, application:merchant_applications(business_name, email)",
+    )
+    .eq("id", parsedId.data)
+    .maybeSingle();
+
+  if (reqErr || !reqRow) {
+    return { ok: false as const, error: "Payment request not found." };
+  }
+  if (reqRow.status !== "APPROVED" || reqRow.purpose !== "INITIAL_SUBSCRIPTION") {
+    return {
+      ok: false as const,
+      error: "Activation email resend is only available for approved initial subscriptions.",
+    };
+  }
+
+  const appObj = Array.isArray(reqRow.application) ? reqRow.application[0] : reqRow.application;
+  const toEmail = appObj?.email?.trim() || "";
+  const businessName = appObj?.business_name?.trim() || "RECALL Merchant";
+
+  if (!toEmail) {
+    return { ok: false as const, error: "Merchant email is missing on the application." };
+  }
+
+  const { data: invRow } = await admin
+    .from("merchant_invitations")
+    .select("id, status")
+    .eq("payment_id", parsedId.data)
+    .maybeSingle();
+
+  if (!invRow) {
+    return { ok: false as const, error: "No merchant invitation record found for this payment." };
+  }
+  if (invRow.status === "ACCEPTED") {
+    return {
+      ok: false as const,
+      error: "Merchant has already accepted the invitation and created their account.",
+    };
+  }
+
+  const rawInviteToken = generateOpaqueToken(24);
+  const tokenDigest = sha256Hex(rawInviteToken);
+  const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+
+  const { error: updErr } = await admin
+    .from("merchant_invitations")
+    .update({
+      token_digest: tokenDigest,
+      status: "PENDING",
+      expires_at: expiresAt,
+    })
+    .eq("id", invRow.id)
+    .neq("status", "ACCEPTED");
+
+  if (updErr) {
+    return { ok: false as const, error: updErr.message };
+  }
+
+  const invitationUrl = `${getAppBaseUrl()}/merchant-invite/${rawInviteToken}`;
+  const emailRes = await sendMerchantDecisionEmail({
+    paymentRequestId: parsedId.data,
+    toEmail,
+    businessName,
+    decision: "APPROVED_INVITE",
+    invitationUrl,
+  });
+
+  await admin.from("audit_logs").insert({
+    actor_user_id: auth.user.id,
+    actor_role: "PLATFORM_ADMIN",
+    action: "ADMIN_RESENT_MERCHANT_INVITE_EMAIL",
+    target_type: "payment_request",
+    target_id: parsedId.data,
+    metadata: {
+      delivered: emailRes.delivered,
+      provider: emailRes.provider,
+      message_id: emailRes.messageId || null,
+      error: emailRes.error || null,
+    },
+  });
+
+  revalidateAdminPaths();
+  return {
+    ok: true as const,
+    delivered: emailRes.delivered,
+    invitationUrl,
+    error: emailRes.error,
+  };
+}

@@ -23,7 +23,7 @@ export default async function AdminPaymentsPage({
   const supabase = await createSupabaseServerClient();
   const admin = createSupabaseAdminClient();
 
-  const [{ data: reqRows }, { data: payRows }, { data: jobRows }, { data: logRows }] =
+  const [{ data: reqRows }, { data: payRows }, { data: jobRows }, { data: logRows }, { data: invRows }] =
     await Promise.all([
       supabase
         .from("payment_requests")
@@ -42,13 +42,18 @@ export default async function AdminPaymentsPage({
       admin
         .from("notification_jobs")
         .select("payment_request_id, job_type, status, attempts, last_error")
-        .eq("job_type", "EMAIL_PAYMENT_APPROVAL")
+        .in("job_type", ["EMAIL_PAYMENT_APPROVAL", "MERCHANT_INVITE"])
         .order("created_at", { ascending: false })
         .limit(200),
       admin
         .from("notification_logs")
         .select("payment_request_id, channel, status, external_message_id, error_message, created_at")
         .eq("channel", "EMAIL")
+        .order("created_at", { ascending: false })
+        .limit(200),
+      admin
+        .from("merchant_invitations")
+        .select("payment_id, status")
         .order("created_at", { ascending: false })
         .limit(200),
     ]);
@@ -81,6 +86,13 @@ export default async function AdminPaymentsPage({
     }
   }
 
+  const invByPayment = new Map<string, string>();
+  for (const inv of invRows || []) {
+    if (inv.payment_id && !invByPayment.has(inv.payment_id)) {
+      invByPayment.set(inv.payment_id, inv.status);
+    }
+  }
+
   const requests: PaymentRequestQueueRow[] = (reqRows || []).map((r) => {
     const appObj = Array.isArray(r.application) ? r.application[0] : r.application;
     const orgObj = Array.isArray(r.organization) ? r.organization[0] : r.organization;
@@ -107,6 +119,7 @@ export default async function AdminPaymentsPage({
       email_status: log?.status || job?.status || "PENDING",
       email_message_id: log?.external_message_id ?? null,
       email_error: log?.error_message || job?.last_error || null,
+      invitation_status: invByPayment.get(r.id) ?? null,
       created_at: r.created_at,
       target_name: orgObj?.name || appObj?.business_name || r.id.slice(0, 8),
       target_owner: appObj?.owner_name || r.sender_name,

@@ -2,6 +2,10 @@ import "server-only";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getAppBaseUrl } from "@/lib/supabase/env";
 import { generateOpaqueToken, sha256Hex } from "@/lib/security/tokens";
+import { isValidEmailAddress, sendMerchantSmtpEmail } from "@/lib/email/smtp";
+import { buildMerchantDecisionEmailContent } from "@/lib/email/templates";
+
+export { buildMerchantDecisionEmailContent };
 
 function escapeHtml(val: string): string {
   return val
@@ -20,7 +24,13 @@ export function maskEmail(email: string): string {
 }
 
 export function getResendConfig() {
-  const provider = (process.env.EMAIL_PROVIDER || "resend").trim().toLowerCase();
+  const provider = (
+    process.env.ADMIN_EMAIL_PROVIDER ||
+    process.env.EMAIL_PROVIDER ||
+    "resend"
+  )
+    .trim()
+    .toLowerCase();
   const apiKey = (process.env.RESEND_API_KEY || "").trim();
   const adminEmail = (process.env.ADMIN_EMAIL || "mohmadyahmed04@gmail.com").trim();
   const emailFrom = (process.env.EMAIL_FROM || "onboarding@resend.dev").trim();
@@ -377,79 +387,72 @@ export async function sendMerchantDecisionEmail(params: {
   decision: "APPROVED_INVITE" | "APPROVED_RENEWAL" | "REJECTED";
   invitationUrl?: string | null;
   reason?: string | null;
-}): Promise<{ delivered: boolean; error?: string }> {
-  const cfg = getResendConfig();
-  if (!cfg.isConfigured || !params.toEmail || !params.toEmail.includes("@")) {
-    return { delivered: false, error: "Email not configured or recipient missing" };
+}): Promise<{ delivered: boolean; provider: "smtp"; messageId?: string; error?: string }> {
+  const admin = createSupabaseAdminClient();
+  const recipientMasked = maskEmail(params.toEmail || "");
+
+  if (!params.toEmail || !isValidEmailAddress(params.toEmail)) {
+    const error = "Recipient email is missing or invalid";
+    await admin.from("notification_logs").insert({
+      payment_request_id: params.paymentRequestId,
+      channel: "EMAIL",
+      recipient_masked: recipientMasked,
+      status: "FAILED",
+      error_message: error,
+      response_payload: { provider: "smtp", decision: params.decision },
+    });
+    return { delivered: false, provider: "smtp", error };
   }
 
-  let subject = "RECALL | تحديث بخصوص طلب الاشتراك";
-  let bodyHtml = "";
+  const { subject, html, text } = buildMerchantDecisionEmailContent(params);
 
-  if (params.decision === "APPROVED_INVITE" && params.invitationUrl) {
-    subject = "RECALL | تم تأكيد الدفع — رابط تفعيل حساب التاجر";
-    bodyHtml = `
-      <p style="font-size:14px;line-height:1.7;color:#334155;">
-        أهلاً بك في <strong>RECALL</strong>! تم التحقق من تحويل InstaPay الخاص بـ <strong>${escapeHtml(params.businessName)}</strong> واعتماد اشتراكك الشهري (باقة Starter).
-      </p>
-      <p style="font-size:14px;line-height:1.7;color:#334155;">
-        اضغط على الزر التالي لإنشاء كلمة المرور وتفعيل لوحة التحكم الخاصة بمتجرك فوراً (الرابط صالح لمرة واحدة فقط):
-      </p>
-      <div style="margin:24px 0;text-align:center;">
-        <a href="${escapeHtml(params.invitationUrl)}" style="display:inline-block;background-color:#4F46E5;color:#FFFFFF;text-decoration:none;font-size:15px;font-weight:700;padding:13px 28px;border-radius:10px;">
-          تفعيل حساب التاجر الآن
-        </a>
-      </div>
-    `;
-  } else if (params.decision === "APPROVED_RENEWAL") {
-    subject = "RECALL | تم تأكيد تجديد الاشتراك بنجاح";
-    bodyHtml = `
-      <p style="font-size:14px;line-height:1.7;color:#334155;">
-        تم التحقق من دفعة التجديد الخاصة بـ <strong>${escapeHtml(params.businessName)}</strong> وتمديد صلاحية اشتراكك بنجاح.
-      </p>
-    `;
-  } else {
-    subject = "RECALL | تعذر اعتماد طلب الدفع";
-    bodyHtml = `
-      <p style="font-size:14px;line-height:1.7;color:#334155;">
-        لم نتمكن من اعتماد إيصال الدفع الخاص بـ <strong>${escapeHtml(params.businessName)}</strong> للسبب التالي:
-      </p>
-      <div style="margin:14px 0;padding:12px;border-radius:10px;background-color:#FEF2F2;border:1px solid #FECACA;color:#991B1B;font-size:13px;">
-        ${escapeHtml(params.reason || "يرجى مراجعة بيانات التحويل وإعادة المحاولة.")}
-      </div>
-    `;
+  let jobId: string | null = null;
+  if (params.decision === "APPROVED_INVITE") {
+    const { data: job } = await admin
+      .from("notification_jobs")
+      .insert({
+        payment_request_id: params.paymentRequestId,
+        job_type: "MERCHANT_INVITE",
+        status: "PROCESSING",
+        attempts: 1,
+        max_attempts: 3,
+      })
+      .select("id")
+      .single();
+    jobId = job?.id || null;
   }
 
-  const html = `<!DOCTYPE html>
-<html lang="ar" dir="rtl">
-<head><meta charset="utf-8" /></head>
-<body style="margin:0;padding:24px 12px;background-color:#F8FAFC;font-family:Tahoma,Arial,sans-serif;color:#0F172A;direction:rtl;">
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;margin:0 auto;background-color:#FFFFFF;border:1px solid #E2E8F0;border-radius:16px;overflow:hidden;">
-    <tr>
-      <td style="background-color:#0F172A;padding:18px 24px;color:#FFFFFF;font-weight:700;">RECALL SAAS</td>
-    </tr>
-    <tr>
-      <td style="padding:24px;">${bodyHtml}</td>
-    </tr>
-  </table>
-</body>
-</html>`;
-
-  const res = await sendResendEmail({
-    to: [params.toEmail],
+  const res = await sendMerchantSmtpEmail({
+    toEmail: params.toEmail,
     subject,
     html,
+    text,
   });
 
-  const admin = createSupabaseAdminClient();
+  if (jobId) {
+    await admin
+      .from("notification_jobs")
+      .update({
+        status: res.ok ? "SUCCEEDED" : "FAILED",
+        completed_at: res.ok ? new Date().toISOString() : null,
+        last_error: res.ok ? null : res.error.slice(0, 500),
+      })
+      .eq("id", jobId);
+  }
+
   await admin.from("notification_logs").insert({
     payment_request_id: params.paymentRequestId,
     channel: "EMAIL",
-    recipient_masked: maskEmail(params.toEmail),
-    external_message_id: res.ok ? res.id : null,
+    recipient_masked: recipientMasked,
+    external_message_id: res.ok ? res.messageId : null,
     status: res.ok ? "SENT" : "FAILED",
     error_message: res.ok ? null : res.error.slice(0, 500),
+    response_payload: res.ok
+      ? { provider: "smtp", decision: params.decision, accepted: res.accepted }
+      : { provider: "smtp", decision: params.decision },
   });
 
-  return res.ok ? { delivered: true } : { delivered: false, error: res.error };
+  return res.ok
+    ? { delivered: true, provider: "smtp", messageId: res.messageId }
+    : { delivered: false, provider: "smtp", error: res.error };
 }
