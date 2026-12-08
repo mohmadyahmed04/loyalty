@@ -138,11 +138,11 @@ export function buildAdminPaymentReviewEmailHtml(params: {
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>${escapeHtml(subject)}</title>
 </head>
-<body style="margin:0;padding:24px 12px;background-color:#F8FAFC;font-family:Tahoma,Arial,sans-serif;color:#0F172A;direction:rtl;">
+<body style="margin:0;padding:24px 12px;background-color:#F8F9FB;font-family:Cairo,Tahoma,Arial,sans-serif;color:#142431;direction:rtl;">
   <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:620px;margin:0 auto;background-color:#FFFFFF;border:1px solid #E2E8F0;border-radius:16px;overflow:hidden;">
     <tr>
-      <td style="background-color:#0F172A;padding:20px 24px;color:#FFFFFF;">
-        <div style="font-size:12px;letter-spacing:1px;color:#A5B4FC;font-weight:700;">RECALL SAAS</div>
+      <td style="background-color:#123E5C;padding:20px 24px;color:#FFFFFF;border-bottom:3px solid #E4AD45;">
+        <div style="font-size:12px;letter-spacing:1px;color:#E4AD45;font-weight:700;">RECALL • ADMIN NOTIFICATION</div>
         <h1 style="margin:6px 0 0 0;font-size:20px;line-height:1.4;color:#FFFFFF;">طلب اشتراك جديد بانتظار تأكيدك</h1>
       </td>
     </tr>
@@ -404,7 +404,10 @@ export async function sendMerchantDecisionEmail(params: {
     return { delivered: false, provider: "smtp", error };
   }
 
-  const { subject, html, text } = buildMerchantDecisionEmailContent(params);
+  const { subject, html, text } = buildMerchantDecisionEmailContent({
+    ...params,
+    baseUrl: getAppBaseUrl(),
+  });
 
   let jobId: string | null = null;
   if (params.decision === "APPROVED_INVITE") {

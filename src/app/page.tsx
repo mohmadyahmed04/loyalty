@@ -23,6 +23,7 @@ import {
 import { getAuthContext } from "@/lib/auth/session";
 import { getDictionary } from "@/lib/i18n/server";
 import { SiteHeader } from "@/components/layout/site-header";
+import { RecallLogo } from "@/components/brand/recall-logo";
 import { InteractiveHeroPreview } from "@/components/landing/interactive-hero-preview";
 import { PublicCardDesigner } from "@/components/landing/public-card-designer";
 import { InteractiveProductDemo } from "@/components/landing/interactive-product-demo";
@@ -174,35 +175,35 @@ export default async function HomePage() {
   ];
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#FAFAFA]" dir="rtl">
+    <div className="min-h-screen flex flex-col bg-[var(--background)]" dir="rtl">
       <LandingFunnelTracker />
       <SiteHeader locale={locale} auth={auth} />
 
       <main className="flex-1">
         {/* 1. Hero Section */}
-        <section className="relative overflow-hidden border-b border-zinc-200/70 bg-white">
+        <section className="relative overflow-hidden border-b border-[#E2E8F0] bg-white">
           <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 sm:py-18 lg:px-8">
             <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-12">
               <div className="lg:col-span-6 space-y-5">
-                <div className="inline-flex items-center gap-2 rounded-full border border-indigo-200 bg-indigo-50/70 px-3.5 py-1 text-xs font-semibold text-indigo-700">
-                  <Sparkles className="h-3.5 w-3.5" />
+                <div className="inline-flex items-center gap-2 rounded-full border border-[#123E5C]/20 bg-[#123E5C]/6 px-3.5 py-1 text-xs font-semibold text-[#123E5C]">
+                  <span className="h-2 w-2 rounded-full bg-[#E4AD45]" aria-hidden="true" />
                   <span>خلي عميلك يرجعلك تاني</span>
                 </div>
 
-                <h1 className="text-3xl font-bold tracking-tight text-slate-900 sm:text-5xl lg:leading-[1.2]">
+                <h1 className="text-3xl font-extrabold tracking-tight text-[#142431] sm:text-5xl lg:leading-[1.2]">
                   مش المهم عميلك يشتري منك مرة، المهم إنه يرجعلك.
                 </h1>
 
-                <p className="text-base leading-relaxed text-slate-700 sm:text-lg">
-                  صمم برنامج ولاء لمحلك، كافئ عملاءك على زياراتهم، وابني علاقة مستمرة معاهم بدون تطبيق إضافي.
+                <p className="text-base leading-relaxed text-[#142431]/85 sm:text-lg">
+                  صمم برنامج ولاء لمحلك، كافئ عملاءك على زياراتهم، واعرف مين بيرجعلك باستمرار.
                 </p>
 
-                <p className="text-sm text-slate-500">
-                  صمم برنامج الولاء الخاص بمحلك، كافئ عملاءك على زياراتهم، واعرف مين بيرجعلك باستمرار.
+                <p className="text-sm text-[#64748B]">
+                  كل زيارة بداية لزيارة تانية — بطاقة ولاء رقمية باسم محلك على موبايل العميل بدون أي تطبيق إضافي.
                 </p>
 
                 <div className="flex flex-wrap items-center gap-3 pt-1">
-                  <Button asChild size="lg" variant="primary" className="shadow-md shadow-indigo-600/15">
+                  <Button asChild size="lg" variant="primary" className="shadow-sm">
                     <a href="#designer">
                       <span>صمم بطاقة محلك مجانًا</span>
                       <ArrowLeft className="h-4 w-4" />
@@ -213,7 +214,7 @@ export default async function HomePage() {
                   </Button>
                 </div>
 
-                <p className="text-xs text-slate-500 pt-1">
+                <p className="text-xs text-[#64748B] pt-1">
                   ✓ التصميم والتجربة مجانية للمعاينة — تفعيل البرنامج واستقبال العملاء الفعليين بـ ٣٠٠ جنيه شهرياً عبر InstaPay.
                 </p>
               </div>
@@ -504,18 +505,18 @@ export default async function HomePage() {
 
         {/* 13. Final Conversion CTA */}
         <section className="mx-auto max-w-5xl px-4 pb-16 sm:px-6 lg:px-8">
-          <Card className="p-8 sm:p-10 bg-slate-900 text-white border-slate-800 text-center space-y-4">
+          <Card className="p-8 sm:p-10 bg-[#123E5C] text-white border-[#142431] text-center space-y-4">
             <h2 className="text-2xl font-bold sm:text-3xl">
               جاهز تخلي عملاءك يرجعولك تاني؟
             </h2>
-            <p className="text-sm text-slate-300 max-w-xl mx-auto">
+            <p className="text-sm text-slate-200 max-w-xl mx-auto">
               صمّم بطاقة محلك أو قدّم طلب الاشتراك الآن وابدأ في دقائق مقابل ٣٠٠ جنيه شهرياً.
             </p>
             <div className="flex flex-wrap justify-center gap-3 pt-2">
-              <Button asChild size="lg" variant="primary" className="bg-indigo-500 hover:bg-indigo-400">
+              <Button asChild size="lg" variant="gold">
                 <Link href="/apply?plan=starter">فعّل اشتراك محلك الآن</Link>
               </Button>
-              <Button asChild size="lg" variant="outline" className="border-slate-700 bg-transparent text-white hover:bg-slate-800">
+              <Button asChild size="lg" variant="outline" className="border-white/25 bg-transparent text-white hover:bg-white/10">
                 <a href="#designer">صمم البطاقة مجاناً أولاً</a>
               </Button>
             </div>
@@ -524,29 +525,33 @@ export default async function HomePage() {
       </main>
 
       {/* 14. Footer */}
-      <footer className="border-t border-zinc-200 bg-white py-10">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
-          <div className="space-y-1 text-center sm:text-start">
-            <p className="font-bold text-slate-900">RECALL — منصة الاحتفاظ بالعملاء</p>
+      <footer className="border-t border-[#E2E8F0] bg-white py-10">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#64748B]">
+          <div className="space-y-1.5 text-center sm:text-start">
+            <div className="flex items-center justify-center sm:justify-start gap-2.5">
+              <RecallLogo variant="horizontal" theme="light" size="sm" />
+              <span className="text-[#E2E8F0]">•</span>
+              <span className="font-semibold text-[#123E5C]">كل زيارة بداية لزيارة تانية</span>
+            </div>
             <p>
               الدعم الفني:{" "}
-              <a href="mailto:mohmadyahmed04@gmail.com" className="underline hover:text-slate-900">
+              <a href="mailto:mohmadyahmed04@gmail.com" className="underline hover:text-[#123E5C]">
                 mohmadyahmed04@gmail.com
               </a>{" "}
               • InstaPay: 01122380962
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-4">
-            <Link href="/demo" className="hover:text-slate-900">
+            <Link href="/demo" className="hover:text-[#123E5C]">
               جرّب النظام
             </Link>
-            <Link href="/pricing" className="hover:text-slate-900">
+            <Link href="/pricing" className="hover:text-[#123E5C]">
               الأسعار
             </Link>
-            <Link href="/privacy" className="hover:text-slate-900">
+            <Link href="/privacy" className="hover:text-[#123E5C]">
               الخصوصية
             </Link>
-            <Link href="/terms" className="hover:text-slate-900">
+            <Link href="/terms" className="hover:text-[#123E5C]">
               الشروط والإلغاء
             </Link>
           </div>

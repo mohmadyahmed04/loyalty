@@ -10,11 +10,13 @@ import {
 import "./globals.css";
 import { BRAND_CONFIG } from "@/config/brand";
 import { getRequestLocale } from "@/lib/i18n/server";
+import { getAppBaseUrl } from "@/lib/supabase/env";
 
 const plusJakarta = Plus_Jakarta_Sans({
   subsets: ["latin"],
   variable: "--font-plus-jakarta",
-  weight: ["400", "500", "600", "700"],
+  weight: ["400", "500", "600", "700", "800"],
+  display: "swap",
 });
 
 const inter = Inter({
@@ -38,7 +40,8 @@ const playfair = Playfair_Display({
 const cairo = Cairo({
   subsets: ["arabic", "latin"],
   variable: "--font-cairo",
-  weight: ["400", "500", "600", "700"],
+  weight: ["400", "500", "600", "700", "800"],
+  display: "swap",
 });
 
 const ibmPlexArabic = IBM_Plex_Sans_Arabic({
@@ -48,14 +51,46 @@ const ibmPlexArabic = IBM_Plex_Sans_Arabic({
 });
 
 export const metadata: Metadata = {
-  title: `${BRAND_CONFIG.productName} — Digital Loyalty Card Builder`,
-  description: BRAND_CONFIG.tagline,
+  metadataBase: new URL(getAppBaseUrl()),
+  title: {
+    default: "Recall — خلي عميلك يرجعلك تاني",
+    template: "%s | Recall",
+  },
+  description: BRAND_CONFIG.descriptionAr,
+  applicationName: "Recall",
+  icons: {
+    icon: [
+      { url: "/brand/favicon.ico", sizes: "any" },
+      { url: "/brand/recall-icon.svg", type: "image/svg+xml" },
+    ],
+    apple: [{ url: "/brand/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
+  },
+  openGraph: {
+    title: "Recall — خلي عميلك يرجعلك تاني",
+    description: BRAND_CONFIG.descriptionAr,
+    siteName: "Recall",
+    type: "website",
+    images: [
+      {
+        url: "/brand/og-image.png",
+        width: 1200,
+        height: 630,
+        alt: "Recall — Every Visit Matters",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Recall — خلي عميلك يرجعلك تاني",
+    description: BRAND_CONFIG.descriptionAr,
+    images: ["/brand/og-image.png"],
+  },
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#ffffff",
+  themeColor: "#123E5C",
 };
 
 export default async function RootLayout({
@@ -72,7 +107,7 @@ export default async function RootLayout({
       dir={dir}
       className={`${plusJakarta.variable} ${inter.variable} ${dmSans.variable} ${playfair.variable} ${cairo.variable} ${ibmPlexArabic.variable} h-full antialiased`}
     >
-      <body className="min-h-full bg-[#FAFAFA] text-slate-900 font-sans flex flex-col">
+      <body className="min-h-full bg-[var(--background)] text-[var(--foreground)] font-sans flex flex-col">
         {children}
       </body>
     </html>

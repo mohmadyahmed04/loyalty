@@ -1,30 +1,80 @@
 @import "tailwindcss";
 
 :root {
-  --background: #fafafa;
-  --foreground: #0f172a;
+  /* Recall Brand Palette */
+  --brand-primary: #123e5c;
+  --brand-primary-hover: #0e314a;
+  --brand-primary-foreground: #ffffff;
+  --brand-secondary: #8196a5;
+  --brand-accent: #e4ad45;
+  --brand-accent-foreground: #142431;
+  --brand-navy: #142431;
+
+  /* Surfaces & Neutrals */
+  --background: #f8f9fb;
   --surface: #ffffff;
-  --surface-muted: #f4f4f5;
-  --border-subtle: #e4e4e7;
-  --accent: #4f46e5;
+  --surface-muted: #f1f5f9;
+  --foreground: #142431;
+  --muted: #f1f5f9;
+  --muted-foreground: #64748b;
+  --border: #e2e8f0;
+  --border-subtle: #e2e8f0;
+
+  /* Functional & Semantic Tokens */
+  --success: #16805d;
+  --warning: #b7791f;
+  --destructive: #dc3545;
+  --info: #2563eb;
+  --accent: #123e5c;
   --accent-foreground: #ffffff;
+  --focus-ring: #123e5c;
 }
 
 @theme inline {
+  --color-brand-primary: var(--brand-primary);
+  --color-brand-secondary: var(--brand-secondary);
+  --color-brand-accent: var(--brand-accent);
+  --color-brand-navy: var(--brand-navy);
   --color-background: var(--background);
+  --color-surface: var(--surface);
   --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-destructive: var(--destructive);
+  --color-info: var(--info);
+  --color-focus-ring: var(--focus-ring);
   --font-sans: var(--font-plus-jakarta), var(--font-cairo), system-ui, -apple-system, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+html[dir="rtl"] {
+  --font-sans: var(--font-cairo), var(--font-plus-jakarta), system-ui, -apple-system, sans-serif;
 }
 
 html,
 body {
   background-color: var(--background);
   color: var(--foreground);
+  font-family: var(--font-sans);
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
 }
 
-/* Custom card typography tokens used inside Card Renderer */
+/* Reduced motion support */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Custom card typography tokens used inside Merchant Card Renderer */
 .font-card-plus_jakarta {
   font-family: var(--font-plus-jakarta), var(--font-cairo), sans-serif;
 }

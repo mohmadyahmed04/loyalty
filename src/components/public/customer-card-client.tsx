@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   BookmarkPlus,
@@ -930,6 +931,17 @@ export function CustomerCardClient({
             </div>
           )}
         </Card>
+
+        {/* Discreet Platform Attribution (Outside Merchant Card Design) */}
+        <footer className="pt-1 pb-4 text-center" dir="ltr">
+          <Link
+            href="/"
+            className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#64748B] hover:text-[#123E5C] transition-colors"
+          >
+            <span>Powered by</span>
+            <span className="font-bold text-[#123E5C]">Recall</span>
+          </Link>
+        </footer>
       </div>
     </div>
   );

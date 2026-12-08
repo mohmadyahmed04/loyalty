@@ -3,10 +3,11 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Loader2, Sparkles } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { getSupabasePublicEnv } from "@/lib/supabase/env";
-import { BRAND_CONFIG, type AppLocale } from "@/config/brand";
+import { type AppLocale } from "@/config/brand";
+import { RecallLogo } from "@/components/brand/recall-logo";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
@@ -117,14 +118,9 @@ export function AuthForm({
   }
 
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center bg-[#FAFAFA] px-4 py-12">
-      <Link href="/" className="mb-8 flex items-center gap-2.5">
-        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-900 text-white shadow-xs">
-          <Sparkles className="h-5 w-5 text-indigo-300" />
-        </div>
-        <span className="text-lg font-bold tracking-tight text-slate-900">
-          {isAr ? BRAND_CONFIG.productNameAr : BRAND_CONFIG.productName}
-        </span>
+    <div className="min-h-screen flex flex-col items-center justify-center bg-[var(--background)] px-4 py-12">
+      <Link href="/" className="mb-8 flex items-center">
+        <RecallLogo variant="horizontal" theme="light" size="lg" />
       </Link>
 
       <Card className="w-full max-w-md p-6 sm:p-8">

@@ -16,7 +16,7 @@ export const TabsList = React.forwardRef<
   <TabsPrimitive.List
     ref={ref}
     className={cn(
-      "inline-flex h-10 items-center justify-center rounded-xl bg-zinc-100 p-1 text-slate-600",
+      "inline-flex h-10 items-center justify-center rounded-xl bg-slate-100 p-1 text-[#64748B]",
       className,
     )}
     {...props}
@@ -31,7 +31,7 @@ export const TabsTrigger = React.forwardRef<
   <TabsPrimitive.Trigger
     ref={ref}
     className={cn(
-      "inline-flex items-center justify-center whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-medium transition-all focus-visible:outline-none data-[state=active]:bg-white data-[state=active]:text-slate-900 data-[state=active]:shadow-xs cursor-pointer",
+      "inline-flex items-center justify-center whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#123E5C] data-[state=active]:bg-white data-[state=active]:text-[#123E5C] data-[state=active]:font-semibold data-[state=active]:shadow-xs cursor-pointer",
       className,
     )}
     {...props}
@@ -47,7 +47,7 @@ export const Switch = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <SwitchPrimitive.Root
     className={cn(
-      "peer inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:bg-indigo-600 data-[state=unchecked]:bg-zinc-300",
+      "peer inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#123E5C] disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:bg-[#123E5C] data-[state=unchecked]:bg-slate-300",
       className,
     )}
     {...props}
@@ -73,16 +73,16 @@ export function DialogContent({
 }: React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>) {
   return (
     <DialogPrimitive.Portal>
-      <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-slate-950/40 backdrop-blur-[2px]" />
+      <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-[#142431]/40 backdrop-blur-[2px]" />
       <DialogPrimitive.Content
         className={cn(
-          "fixed left-1/2 top-1/2 z-50 w-[94vw] max-w-lg -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-zinc-200 bg-white p-6 shadow-xl focus:outline-none",
+          "fixed left-1/2 top-1/2 z-50 w-[94vw] max-w-lg -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-[#E2E8F0] bg-white p-6 shadow-xl focus:outline-none",
           className,
         )}
         {...props}
       >
         {children}
-        <DialogPrimitive.Close className="absolute end-4 top-4 rounded-lg p-1 text-slate-400 hover:bg-zinc-100 hover:text-slate-700 cursor-pointer">
+        <DialogPrimitive.Close className="absolute end-4 top-4 rounded-lg p-1 text-[#64748B] hover:bg-slate-100 hover:text-[#142431] cursor-pointer">
           <X className="h-4 w-4" />
           <span className="sr-only">Close</span>
         </DialogPrimitive.Close>
@@ -97,7 +97,7 @@ export function DialogTitle({
 }: React.ComponentPropsWithoutRef<typeof DialogPrimitive.Title>) {
   return (
     <DialogPrimitive.Title
-      className={cn("text-lg font-semibold text-slate-900", className)}
+      className={cn("text-lg font-semibold text-[#142431]", className)}
       {...props}
     />
   );
@@ -109,8 +109,116 @@ export function DialogDescription({
 }: React.ComponentPropsWithoutRef<typeof DialogPrimitive.Description>) {
   return (
     <DialogPrimitive.Description
-      className={cn("mt-1 text-sm text-slate-500", className)}
+      className={cn("mt-1 text-sm text-[#64748B]", className)}
       {...props}
     />
+  );
+}
+
+export function Skeleton({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
+  return (
+    <div
+      className={cn("animate-pulse rounded-lg bg-slate-200/70", className)}
+      {...props}
+    />
+  );
+}
+
+export function ProgressBar({
+  value,
+  max = 100,
+  tone = "primary",
+  className,
+}: {
+  value: number;
+  max?: number;
+  tone?: "primary" | "gold" | "success";
+  className?: string;
+}) {
+  const pct = max > 0 ? Math.min(100, Math.max(0, Math.round((value / max) * 100))) : 0;
+  const barColor =
+    tone === "gold"
+      ? "bg-[#E4AD45]"
+      : tone === "success"
+        ? "bg-[#16805D]"
+        : "bg-[#123E5C]";
+
+  return (
+    <div
+      role="progressbar"
+      aria-valuenow={pct}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      className={cn("h-2 w-full overflow-hidden rounded-full bg-slate-100", className)}
+    >
+      <div
+        className={cn("h-full rounded-full transition-all duration-300", barColor)}
+        style={{ width: `${pct}%` }}
+      />
+    </div>
+  );
+}
+
+export function StatusIndicator({
+  tone = "neutral",
+  label,
+  className,
+}: {
+  tone?: "neutral" | "success" | "warning" | "danger" | "info" | "gold";
+  label: string;
+  className?: string;
+}) {
+  const styles = {
+    neutral: { dot: "bg-slate-400", text: "text-slate-700 bg-slate-100 border-[#E2E8F0]" },
+    success: { dot: "bg-[#16805D]", text: "text-[#16805D] bg-emerald-50 border-emerald-200" },
+    warning: { dot: "bg-[#B7791F]", text: "text-[#925E14] bg-amber-50 border-amber-200" },
+    danger: { dot: "bg-[#DC3545]", text: "text-[#DC3545] bg-rose-50 border-rose-200" },
+    info: { dot: "bg-[#2563EB]", text: "text-[#2563EB] bg-blue-50 border-blue-200" },
+    gold: { dot: "bg-[#E4AD45]", text: "text-[#7A5611] bg-[#E4AD45]/18 border-[#E4AD45]/45" },
+  }[tone];
+
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium",
+        styles.text,
+        className,
+      )}
+    >
+      <span className={cn("h-1.5 w-1.5 rounded-full", styles.dot)} aria-hidden="true" />
+      <span>{label}</span>
+    </span>
+  );
+}
+
+export function EmptyState({
+  icon,
+  title,
+  description,
+  action,
+  className,
+}: {
+  icon?: React.ReactNode;
+  title: string;
+  description?: string;
+  action?: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <div
+      className={cn(
+        "flex flex-col items-center justify-center rounded-2xl border border-dashed border-[#E2E8F0] bg-white px-6 py-12 text-center",
+        className,
+      )}
+    >
+      {icon && (
+        <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-[#123E5C]/8 text-[#123E5C]">
+          {icon}
+        </div>
+      )}
+      <h3 className="text-sm font-semibold text-[#142431]">{title}</h3>
+      {description && <p className="mt-1 max-w-sm text-xs text-[#64748B]">{description}</p>}
+      {action && <div className="mt-4">{action}</div>}
+    </div>
   );
 }

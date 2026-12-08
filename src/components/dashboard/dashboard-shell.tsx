@@ -15,7 +15,6 @@ import {
   ScanLine,
   Settings,
   Shield,
-  Sparkles,
   UserCog,
   Users,
   X,
@@ -23,6 +22,7 @@ import {
 import { BRAND_CONFIG, type AppLocale } from "@/config/brand";
 import { DICTIONARIES } from "@/lib/i18n/dictionaries";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { RecallMark } from "@/components/brand/recall-logo";
 import { LanguageToggle } from "@/components/layout/language-toggle";
 import { Badge } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
@@ -82,17 +82,17 @@ export function DashboardShell({
   }
 
   const sidebarContent = (
-    <div className="flex h-full flex-col justify-between bg-white border-e border-zinc-200 p-4">
+    <div className="flex h-full flex-col justify-between bg-white border-e border-[#E2E8F0] p-4">
       <div className="space-y-6">
         <div className="flex items-center justify-between">
           <Link href="/merchant" className="flex items-center gap-2.5 min-w-0">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-900 text-white">
-              <Sparkles className="h-4 w-4 text-indigo-300" />
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F8F9FB] border border-[#E2E8F0] p-1">
+              <RecallMark theme="light" className="h-full w-full" />
             </div>
             <div className="min-w-0">
-              <p className="text-sm font-bold text-slate-900 truncate">{organizationName}</p>
-              <p className="text-[11px] text-slate-500">
-                {isAr ? BRAND_CONFIG.productNameAr : BRAND_CONFIG.productName}
+              <p className="text-sm font-bold text-[#142431] truncate">{organizationName}</p>
+              <p className="text-[11px] font-medium text-[#64748B]">
+                {BRAND_CONFIG.productName} • {isAr ? "لوحة التاجر" : "Merchant Portal"}
               </p>
             </div>
           </Link>
@@ -110,10 +110,10 @@ export function DashboardShell({
                 href={item.href}
                 onClick={() => setMobileOpen(false)}
                 className={cn(
-                  "flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium transition-colors",
+                  "flex items-center gap-2.5 rounded-[10px] px-3 py-2 text-sm font-medium transition-colors",
                   active
-                    ? "bg-slate-900 text-white shadow-2xs"
-                    : "text-slate-600 hover:bg-zinc-100 hover:text-slate-900",
+                    ? "bg-[#123E5C] text-white shadow-xs"
+                    : "text-[#64748B] hover:bg-[#F8F9FB] hover:text-[#123E5C]",
                 )}
               >
                 <Icon className="h-4 w-4 shrink-0" />
@@ -126,9 +126,9 @@ export function DashboardShell({
             <Link
               href="/admin"
               onClick={() => setMobileOpen(false)}
-              className="mt-2 flex items-center gap-2.5 rounded-xl border border-indigo-200 bg-indigo-50/70 px-3 py-2 text-sm font-medium text-indigo-700 hover:bg-indigo-100"
+              className="mt-2 flex items-center gap-2.5 rounded-[10px] border border-[#E4AD45]/40 bg-[#E4AD45]/12 px-3 py-2 text-sm font-semibold text-[#142431] hover:bg-[#E4AD45]/20"
             >
-              <Shield className="h-4 w-4 shrink-0" />
+              <Shield className="h-4 w-4 shrink-0 text-[#B7791F]" />
               <span>{t.nav.admin}</span>
             </Link>
           )}
@@ -166,7 +166,7 @@ export function DashboardShell({
   );
 
   return (
-    <div className="min-h-screen flex bg-[#FAFAFA]">
+    <div className="min-h-screen flex bg-[var(--background)]">
       {/* Desktop Sidebar */}
       <aside className="hidden lg:block w-64 shrink-0 sticky top-0 h-screen">
         {sidebarContent}
@@ -206,7 +206,7 @@ export function DashboardShell({
           <span className="text-sm font-bold text-slate-900 truncate">{organizationName}</span>
           <Link
             href="/merchant/scanner"
-            className="rounded-lg bg-indigo-600 px-2.5 py-1.5 text-xs font-semibold text-white"
+            className="rounded-[10px] bg-[#123E5C] px-2.5 py-1.5 text-xs font-semibold text-white"
           >
             {t.dashboardNav.scanner}
           </Link>

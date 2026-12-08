@@ -1,8 +1,8 @@
 import Link from "next/link";
-import { Sparkles } from "lucide-react";
-import { BRAND_CONFIG, type AppLocale } from "@/config/brand";
+import { type AppLocale } from "@/config/brand";
 import { DICTIONARIES } from "@/lib/i18n/dictionaries";
 import { Button } from "@/components/ui/button";
+import { RecallLogo } from "@/components/brand/recall-logo";
 import { LanguageToggle } from "./language-toggle";
 import type { AuthContext } from "@/lib/auth/session";
 
@@ -14,32 +14,26 @@ export function SiteHeader({
   auth: AuthContext | null;
 }) {
   const t = DICTIONARIES[locale];
-  const productName = locale === "ar" ? BRAND_CONFIG.productNameAr : BRAND_CONFIG.productName;
 
   return (
-    <header className="sticky top-0 z-40 border-b border-zinc-200/80 bg-white/90 backdrop-blur-md no-print">
+    <header className="sticky top-0 z-40 border-b border-[#E2E8F0] bg-white/95 backdrop-blur-md no-print">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
         <div className="flex items-center gap-8">
-          <Link href="/" className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-900 text-white shadow-xs">
-              <Sparkles className="h-4 w-4 text-indigo-300" />
-            </div>
-            <span className="text-base font-bold tracking-tight text-slate-900">
-              {productName}
-            </span>
+          <Link href="/" className="flex items-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#123E5C] rounded-lg">
+            <RecallLogo variant="horizontal" theme="light" size="md" />
           </Link>
 
-          <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600">
-            <Link href="/#designer" className="hover:text-slate-900 transition-colors">
+          <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-[#64748B]">
+            <Link href="/#designer" className="hover:text-[#123E5C] transition-colors">
               {locale === "ar" ? "صمم بطاقتك" : "Card Designer"}
             </Link>
-            <Link href="/demo" className="hover:text-slate-900 transition-colors">
+            <Link href="/demo" className="hover:text-[#123E5C] transition-colors">
               {locale === "ar" ? "جرب النظام" : "Demo"}
             </Link>
-            <Link href="/templates" className="hover:text-slate-900 transition-colors">
+            <Link href="/templates" className="hover:text-[#123E5C] transition-colors">
               {t.nav.templates}
             </Link>
-            <Link href="/pricing" className="hover:text-slate-900 transition-colors">
+            <Link href="/pricing" className="hover:text-[#123E5C] transition-colors">
               {t.nav.pricing}
             </Link>
           </nav>
