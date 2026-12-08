@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { AlertTriangle, Clock } from "lucide-react";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -7,6 +8,10 @@ import { runSubscriptionLifecycleSweepSafe } from "@/lib/webhooks/dispatcher";
 import { DashboardShell } from "@/components/dashboard/dashboard-shell";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  robots: { index: false, follow: false },
+};
 
 export default async function MerchantOwnerLayout({
   children,

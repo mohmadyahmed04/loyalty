@@ -9,6 +9,7 @@ import {
   dispatchPendingWebhookEvents,
   notifyAutomationPaymentSubmitted,
 } from "@/lib/webhooks/dispatcher";
+import { trackFunnelEventServer } from "@/lib/analytics/funnel";
 import { getApplicationCookieName } from "../merchant-applications/route";
 
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -225,6 +226,13 @@ export async function POST(request: Request) {
         notification_job_id?: string | null;
         duplicate_evidence_warning?: boolean;
       };
+
+      await trackFunnelEventServer({
+        eventName: "receipt_submitted",
+        anonymousSessionId: ipHash || appRes.payment_request_id,
+        applicationId,
+        pagePath: `/apply/${applicationId}`,
+      });
 
       await notifyAutomationPaymentSubmitted({
         paymentRequestId: appRes.payment_request_id,

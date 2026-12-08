@@ -7,6 +7,8 @@ import { ArrowRight, Check, Loader2, ShieldCheck } from "lucide-react";
 import type { AppLocale } from "@/config/brand";
 import { BUSINESS_CATEGORIES, type BusinessCategory } from "@/lib/loyalty/types";
 import { CATEGORY_LABELS } from "@/lib/loyalty/templates";
+import { loadPublicCardDraft } from "@/lib/loyalty/draft-storage";
+import { trackFunnelClient } from "@/lib/analytics/funnel-client";
 import { Button } from "@/components/ui/button";
 import { Badge, Card } from "@/components/ui/card";
 import { Input, Label } from "@/components/ui/input";
@@ -43,6 +45,17 @@ export function MerchantApplyClient({
   const [businessCategory, setBusinessCategory] = React.useState<BusinessCategory>("coffee_shop");
   const [email, setEmail] = React.useState("");
   const [phone, setPhone] = React.useState("");
+
+  React.useEffect(() => {
+    trackFunnelClient("checkout_started");
+    const draft = loadPublicCardDraft();
+    if (draft) {
+      queueMicrotask(() => {
+        setBusinessName((prev) => prev || draft.businessName);
+        setBusinessCategory(draft.category);
+      });
+    }
+  }, []);
   const [submitting, setSubmitting] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
 

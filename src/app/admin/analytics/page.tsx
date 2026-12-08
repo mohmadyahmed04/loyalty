@@ -11,19 +11,24 @@ export default async function AdminAnalyticsPage() {
   const isAr = locale === "ar";
   const supabase = await createSupabaseServerClient();
 
-  const [{ data: stats }, { data: recentPayments }, { data: webhooks }] = await Promise.all([
-    supabase.rpc("admin_get_dashboard_analytics"),
-    supabase
-      .from("payments")
-      .select("id, amount, currency, payment_method, paid_at, organization:organizations(name)")
-      .order("paid_at", { ascending: false })
-      .limit(30),
-    supabase
-      .from("webhook_events")
-      .select("id, event_type, delivery_status, attempts, created_at")
-      .order("created_at", { ascending: false })
-      .limit(30),
-  ]);
+  const [{ data: stats }, { data: funnel }, { data: recentPayments }, { data: webhooks }] =
+    await Promise.all([
+      supabase.rpc("admin_get_dashboard_analytics"),
+      supabase.rpc("admin_get_conversion_funnel", { p_days: 30 }).then(
+        (r) => r,
+        () => ({ data: null }),
+      ),
+      supabase
+        .from("payments")
+        .select("id, amount, currency, payment_method, paid_at, organization:organizations(name)")
+        .order("paid_at", { ascending: false })
+        .limit(30),
+      supabase
+        .from("webhook_events")
+        .select("id, event_type, delivery_status, attempts, created_at")
+        .order("created_at", { ascending: false })
+        .limit(30),
+    ]);
 
   const kpis = [
     { label: isAr ? "الإيراد الشهري المتكرر (MRR)" : "MRR (EGP)", value: `${Number(stats?.monthly_recurring_revenue ?? 0).toLocaleString()} EGP` },
@@ -57,6 +62,68 @@ export default async function AdminAnalyticsPage() {
           </Card>
         ))}
       </div>
+
+      {/* Conversion Funnel Analytics (last 30 days from real funnel_events + DB) */}
+      <Card className="p-5 space-y-4">
+        <div>
+          <h2 className="text-base font-bold text-slate-900">
+            {isAr ? "تحليلات مسار التحويل (آخر ٣٠ يوماً)" : "Conversion Funnel Analytics (Last 30 Days)"}
+          </h2>
+          <p className="text-xs text-slate-500">
+            {isAr
+              ? "مؤشرات حقيقية محسوبة من أحداث الزوار والطلبات والمدفوعات الفعلية."
+              : "Computed live from first-party funnel_events and actual transactional records."}
+          </p>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-5 gap-3">
+          {[
+            { label: isAr ? "زوار فريدون" : "Unique Visitors", val: funnel?.unique_visitors ?? 0 },
+            { label: isAr ? "إكمال التجربة" : "Demo Completion", val: `${funnel?.demo_completion_rate ?? 0}%` },
+            { label: isAr ? "إكمال تصميم البطاقة" : "Card Design Rate", val: `${funnel?.card_design_completion_rate ?? 0}%` },
+            { label: isAr ? "بدء الدفع" : "Checkout Initiation", val: `${funnel?.checkout_initiation_rate ?? 0}%` },
+            { label: isAr ? "رفع الإيصالات" : "Receipt Submission", val: `${funnel?.receipt_submission_rate ?? 0}%` },
+            { label: isAr ? "اعتماد الدفع" : "Payment Approval", val: `${funnel?.payment_approval_rate ?? 0}%` },
+            { label: isAr ? "تحويل زائر → تاجر" : "Visitor → Paid", val: `${funnel?.visitor_to_paid_merchant_rate ?? 0}%` },
+            { label: isAr ? "تفعيل التاجر" : "Merchant Activation", val: `${funnel?.merchant_activation_rate ?? 0}%` },
+            { label: isAr ? "نشر أول برنامج" : "Program Published", val: `${funnel?.first_program_publication_rate ?? 0}%` },
+            { label: isAr ? "أول عميل مسجّل" : "First Customers", val: funnel?.first_customers_registered ?? 0 },
+          ].map((m) => (
+            <div key={m.label} className="rounded-xl border border-zinc-200 bg-zinc-50 p-3">
+              <p className="text-[11px] text-slate-500">{m.label}</p>
+              <p className="mt-1 text-lg font-bold text-slate-900">{m.val}</p>
+            </div>
+          ))}
+        </div>
+
+        <div className="overflow-x-auto pt-2">
+          <table className="min-w-full divide-y divide-zinc-200 text-xs">
+            <thead className="bg-zinc-50 text-slate-500">
+              <tr>
+                <th className="px-3 py-2 text-start font-semibold">{isAr ? "المرحلة" : "Funnel Stage"}</th>
+                <th className="px-3 py-2 text-start font-semibold">{isAr ? "العدد" : "Count"}</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-zinc-100 bg-white">
+              {[
+                { stage: isAr ? "١. زوار فريدون" : "1. Unique Visitors", count: funnel?.unique_visitors ?? 0 },
+                { stage: isAr ? "٢. بدء المحاكاة" : "2. Demo Started", count: funnel?.demo_started ?? 0 },
+                { stage: isAr ? "٣. إكمال تصميم البطاقة" : "3. Card Design Completed", count: funnel?.card_design_completed ?? 0 },
+                { stage: isAr ? "٤. تقديم طلب تاجر" : "4. Merchant Applications", count: funnel?.merchant_applications_submitted ?? 0 },
+                { stage: isAr ? "٥. رفع إيصال InstaPay" : "5. Receipts Submitted", count: funnel?.receipts_submitted ?? 0 },
+                { stage: isAr ? "٦. مدفوعات معتمدة" : "6. Payments Approved", count: funnel?.payments_approved ?? 0 },
+                { stage: isAr ? "٧. تجار مفعّلون" : "7. Merchants Activated", count: funnel?.merchants_activated ?? 0 },
+                { stage: isAr ? "٨. برامج منشورة" : "8. Programs Published", count: funnel?.programs_published ?? 0 },
+              ].map((row) => (
+                <tr key={row.stage}>
+                  <td className="px-3 py-2 font-medium text-slate-800">{row.stage}</td>
+                  <td className="px-3 py-2 font-bold text-slate-900">{row.count}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Card className="p-5 space-y-3">

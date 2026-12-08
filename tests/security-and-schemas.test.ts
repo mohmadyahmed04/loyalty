@@ -18,6 +18,7 @@ import {
   verifySignedQrToken,
   verifyWebhookSignature,
 } from "@/lib/security/tokens";
+import { calculateRetentionRoi } from "@/lib/analytics/roi";
 import { buildCsvDocument, escapeCsvCell } from "@/lib/security/csv";
 import {
   adminPaymentReviewSchema,
@@ -385,5 +386,17 @@ describe("System card templates, schemas, and future Wallet adapters", () => {
         recipient_phone: "12345",
       }).success,
     ).toBe(false);
+
+    const roi = calculateRetentionRoi({
+      avgPurchaseEgp: 150,
+      contributionMarginPct: 40,
+      estimatedExtraVisits: 10,
+      subscriptionCostEgp: 300,
+    });
+    expect(roi.estimatedAdditionalRevenue).toBe(1500);
+    expect(roi.estimatedContribution).toBe(600);
+    expect(roi.subscriptionCost).toBe(300);
+    expect(roi.netContributionAfterSubscription).toBe(300);
+    expect(roi.breakEvenVisits).toBe(5);
   });
 });

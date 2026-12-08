@@ -8,11 +8,12 @@ export async function getRequestLocale(): Promise<AppLocale> {
   try {
     const cookieStore = await cookies();
     const val = cookieStore.get(LOCALE_COOKIE)?.value;
+    if (val === "en") return "en";
     if (val === "ar") return "ar";
   } catch {
     // Fallback when called outside request context
   }
-  return "en";
+  return "ar";
 }
 
 export async function getDictionary(locale?: AppLocale) {

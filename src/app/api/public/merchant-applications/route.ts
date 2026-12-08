@@ -8,6 +8,7 @@ import {
   sealCookiePayload,
   sha256Hex,
 } from "@/lib/security/tokens";
+import { trackFunnelEventServer } from "@/lib/analytics/funnel";
 
 export function getApplicationCookieName(applicationId: string): string {
   return `rc_app_${applicationId.replace(/-/g, "").slice(0, 12)}`;
@@ -107,6 +108,12 @@ export async function POST(request: Request) {
     }
 
     const appId = (data as { application_id: string }).application_id;
+    await trackFunnelEventServer({
+      eventName: "merchant_application_submitted",
+      anonymousSessionId: ipHash || appId,
+      applicationId: appId,
+      pagePath: "/apply",
+    });
     const cookieStore = await cookies();
     cookieStore.set(
       getApplicationCookieName(appId),

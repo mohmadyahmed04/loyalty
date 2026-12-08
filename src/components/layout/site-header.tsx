@@ -30,6 +30,12 @@ export function SiteHeader({
           </Link>
 
           <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600">
+            <Link href="/#designer" className="hover:text-slate-900 transition-colors">
+              {locale === "ar" ? "صمم بطاقتك" : "Card Designer"}
+            </Link>
+            <Link href="/demo" className="hover:text-slate-900 transition-colors">
+              {locale === "ar" ? "جرب النظام" : "Demo"}
+            </Link>
             <Link href="/templates" className="hover:text-slate-900 transition-colors">
               {t.nav.templates}
             </Link>

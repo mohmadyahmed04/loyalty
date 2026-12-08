@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import {
   Activity,
@@ -20,6 +21,10 @@ import { getRequestLocale } from "@/lib/i18n/server";
 import { LanguageToggle } from "@/components/layout/language-toggle";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  robots: { index: false, follow: false },
+};
 
 export default async function AdminLayout({
   children,

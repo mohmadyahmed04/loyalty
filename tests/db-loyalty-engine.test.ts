@@ -84,6 +84,7 @@ describe("PostgreSQL Migrations, RLS Tenant Isolation, Concurrency & Acceptance 
     const m6 = fs.readFileSync(path.join(migrationsDir, "0006_whatsapp_python_automation_and_fraud.sql"), "utf8");
     const m7 = fs.readFileSync(path.join(migrationsDir, "0007_instapay_mobile_payment_config.sql"), "utf8");
     const m8 = fs.readFileSync(path.join(migrationsDir, "0008_email_payment_approval_resend.sql"), "utf8");
+    const m9 = fs.readFileSync(path.join(migrationsDir, "0009_conversion_funnel_analytics.sql"), "utf8");
 
     await db.exec(m1);
     await db.exec(m2);
@@ -93,6 +94,7 @@ describe("PostgreSQL Migrations, RLS Tenant Isolation, Concurrency & Acceptance 
     await db.exec(m6);
     await db.exec(m7);
     await db.exec(m8);
+    await db.exec(m9);
 
     // Grant authenticated/anon schema privileges mirroring Supabase defaults
     await db.exec(`
@@ -900,5 +902,31 @@ describe("PostgreSQL Migrations, RLS Tenant Isolation, Concurrency & Acceptance 
         [appDup2.rows[0].data.application_id, sha256("app-dup2-key"), sha256("receipt-bytes-e2")],
       ),
     ).rejects.toThrow(/DUPLICATE_TRANSACTION_REFERENCE/);
+
+    // 8. Conversion Funnel Analytics recorded & computed from real DB rows
+    await db.query(
+      `INSERT INTO public.funnel_events (event_name, anonymous_session_id, utm_source, page_path)
+       VALUES
+         ('landing_page_viewed', 'anon-sess-1001', 'meta_ads', '/'),
+         ('demo_started', 'anon-sess-1001', 'meta_ads', '/'),
+         ('demo_completed', 'anon-sess-1001', 'meta_ads', '/'),
+         ('card_design_started', 'anon-sess-1001', 'meta_ads', '/'),
+         ('card_design_completed', 'anon-sess-1001', 'meta_ads', '/'),
+         ('landing_page_viewed', 'anon-sess-1002', 'organic', '/')`,
+    );
+
+    await setAuthUser(platformAdminId);
+    const funnelStats = await db.query<{
+      data: {
+        unique_visitors: number;
+        demo_completion_rate: number;
+        card_design_completion_rate: number;
+        payments_approved: number;
+      };
+    }>(`SELECT public.admin_get_conversion_funnel(30) AS data`);
+    expect(funnelStats.rows[0].data.unique_visitors).toBe(2);
+    expect(funnelStats.rows[0].data.demo_completion_rate).toBe(100);
+    expect(funnelStats.rows[0].data.card_design_completion_rate).toBe(100);
+    expect(funnelStats.rows[0].data.payments_approved).toBeGreaterThanOrEqual(3);
   });
 });

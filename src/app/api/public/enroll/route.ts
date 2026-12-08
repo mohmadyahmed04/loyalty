@@ -13,6 +13,7 @@ import {
   extractRequestSignals,
   setCustomerSessionCookie,
 } from "@/lib/security/customer-session";
+import { trackFunnelEventServer } from "@/lib/analytics/funnel";
 
 export async function POST(request: Request) {
   try {
@@ -102,6 +103,11 @@ export async function POST(request: Request) {
     }
 
     if (data?.outcome === "ENROLLED" && data.program_id) {
+      await trackFunnelEventServer({
+        eventName: "first_customer_registered",
+        anonymousSessionId: ipHash || String(data.loyalty_account_id || parsed.data.slug),
+        pagePath: `/join/${parsed.data.slug.toLowerCase()}`,
+      });
       const cardPath = `/card/${creds.rawAccessToken}`;
       const response = NextResponse.json({
         status: "ENROLLED",

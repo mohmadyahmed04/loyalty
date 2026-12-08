@@ -12,6 +12,7 @@ import {
   Upload,
 } from "lucide-react";
 import type { AppLocale } from "@/config/brand";
+import { trackFunnelClient } from "@/lib/analytics/funnel-client";
 import { Button } from "@/components/ui/button";
 import { Badge, Card } from "@/components/ui/card";
 import { Input, Label } from "@/components/ui/input";
@@ -98,6 +99,12 @@ export function ApplicationPaymentClient({
   const [copiedPhone, setCopiedPhone] = React.useState(false);
   const [copiedAmount, setCopiedAmount] = React.useState(false);
   const [copiedIpa, setCopiedIpa] = React.useState(false);
+
+  React.useEffect(() => {
+    trackFunnelClient("payment_instructions_viewed", {
+      applicationId: application.id,
+    });
+  }, [application.id]);
 
   const recipientPhone =
     instapay_config.recipient_phone?.trim() ||
