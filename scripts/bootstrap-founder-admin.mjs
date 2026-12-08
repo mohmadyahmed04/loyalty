@@ -61,9 +61,9 @@ async function main() {
   let user = listData.users.find((u) => (u.email || "").toLowerCase() === FOUNDER_EMAIL);
 
   if (!user) {
-    if (!FOUNDER_PASSWORD || FOUNDER_PASSWORD.length < 10) {
+    if (!FOUNDER_PASSWORD || FOUNDER_PASSWORD.length < 8) {
       console.error(
-        "Founder user does not exist yet. Provide FOUNDER_ADMIN_PASSWORD (>= 10 chars) to create it.",
+        "Founder user does not exist yet. Provide FOUNDER_ADMIN_PASSWORD (>= 8 chars) to create it.",
       );
       process.exit(1);
     }
@@ -81,8 +81,8 @@ async function main() {
   } else {
     const updatePayload = { email_confirm: true };
     if (FOUNDER_PASSWORD) {
-      if (FOUNDER_PASSWORD.length < 10) {
-        console.error("FOUNDER_ADMIN_PASSWORD must be at least 10 characters.");
+      if (FOUNDER_PASSWORD.length < 8) {
+        console.error("FOUNDER_ADMIN_PASSWORD must be at least 8 characters.");
         process.exit(1);
       }
       updatePayload.password = FOUNDER_PASSWORD;
