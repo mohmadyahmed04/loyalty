@@ -5,10 +5,6 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getAuthContext } from "@/lib/auth/session";
 import { paymentRequestSchema } from "@/lib/loyalty/schemas";
 import { sha256Hex, unsealCookiePayload } from "@/lib/security/tokens";
-import {
-  dispatchPendingWebhookEvents,
-  notifyAutomationPaymentSubmitted,
-} from "@/lib/webhooks/dispatcher";
 import { trackFunnelEventServer } from "@/lib/analytics/funnel";
 import { getApplicationCookieName } from "../merchant-applications/route";
 
@@ -127,7 +123,10 @@ export async function POST(request: Request) {
     const evidenceSha256 = crypto.createHash("sha256").update(bytes).digest("hex");
     const transferTime = formData.get("transferTime")?.toString().trim() || null;
 
-    if (parsed.data.purpose === "INITIAL_SUBSCRIPTION") {
+    const auth = await getAuthContext();
+    const isAuthenticatedOwner = Boolean(auth?.membership && auth.membership.role === "OWNER");
+
+    if (parsed.data.purpose === "INITIAL_SUBSCRIPTION" && !isAuthenticatedOwner) {
       if (!parsed.data.applicationId) {
         return NextResponse.json(
           { ok: false, error: "Application identifier is required." },
@@ -234,28 +233,21 @@ export async function POST(request: Request) {
         pagePath: `/apply/${applicationId}`,
       });
 
-      await notifyAutomationPaymentSubmitted({
-        paymentRequestId: appRes.payment_request_id,
-        notificationJobId: appRes.notification_job_id ?? null,
-      });
-      await dispatchPendingWebhookEvents(5);
-
       return NextResponse.json(
         {
           ok: true,
           paymentRequestId: appRes.payment_request_id,
-          status: "PENDING_VERIFICATION",
+          status: "PENDING",
           duplicateEvidenceWarning: Boolean(appRes.duplicate_evidence_warning),
         },
         { status: 201 },
       );
     }
 
-    // Merchant Owner Renewal / Plan Change
-    const auth = await getAuthContext();
-    if (!auth || !auth.membership || auth.membership.role !== "OWNER") {
+    // Authenticated Merchant Owner Initial Subscription or Renewal (no external email/WhatsApp dependency)
+    if (!isAuthenticatedOwner || !auth?.membership) {
       return NextResponse.json(
-        { ok: false, error: "Merchant owner authentication is required for renewal." },
+        { ok: false, error: "Merchant owner authentication is required." },
         { status: 403 },
       );
     }
@@ -321,17 +313,25 @@ export async function POST(request: Request) {
       duplicate_evidence_warning?: boolean;
     };
 
-    await notifyAutomationPaymentSubmitted({
-      paymentRequestId: renewalRes.payment_request_id,
-      notificationJobId: renewalRes.notification_job_id ?? null,
+    // Move UNPAID merchant subscription to PENDING_PAYMENT without granting paid access
+    await admin
+      .from("subscriptions")
+      .update({ status: "PENDING_PAYMENT" })
+      .eq("organization_id", orgId)
+      .eq("status", "UNPAID");
+
+    await trackFunnelEventServer({
+      eventName: "receipt_submitted",
+      anonymousSessionId: ipHash || renewalRes.payment_request_id,
+      organizationId: orgId,
+      pagePath: "/merchant/subscription",
     });
-    await dispatchPendingWebhookEvents(5);
 
     return NextResponse.json(
       {
         ok: true,
         paymentRequestId: renewalRes.payment_request_id,
-        status: "PENDING_VERIFICATION",
+        status: "PENDING",
         duplicateEvidenceWarning: Boolean(renewalRes.duplicate_evidence_warning),
       },
       { status: 201 },

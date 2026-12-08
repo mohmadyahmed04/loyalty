@@ -97,6 +97,18 @@ export function MerchantSubscriptionClient({
   const [copiedPhone, setCopiedPhone] = React.useState(false);
   const [copiedAmount, setCopiedAmount] = React.useState(false);
 
+  const hasPendingRequest = paymentRequests.some(
+    (r) => r.status === "PENDING_VERIFICATION" || r.status === "SUBMITTED",
+  );
+
+  React.useEffect(() => {
+    if (!hasPendingRequest && subscription?.status !== "PENDING_PAYMENT") return;
+    const timer = setInterval(() => {
+      router.refresh();
+    }, 15000);
+    return () => clearInterval(timer);
+  }, [hasPendingRequest, subscription?.status, router]);
+
   const recipientPhone =
     instapayConfig.recipient_phone?.trim() ||
     instapayConfig.wallet_phone?.trim() ||
@@ -130,8 +142,14 @@ export function MerchantSubscriptionClient({
     setSuccess(null);
 
     try {
+      const isInitial =
+        !subscription ||
+        subscription.status === "UNPAID" ||
+        subscription.status === "PENDING_PAYMENT" ||
+        subscription.status === "PENDING_ACTIVATION";
+
       const fd = new FormData();
-      fd.append("purpose", "RENEWAL");
+      fd.append("purpose", isInitial ? "INITIAL_SUBSCRIPTION" : "RENEWAL");
       fd.append("planCode", plan.code);
       fd.append("senderName", senderName);
       fd.append("transactionReference", txRef);
@@ -144,14 +162,14 @@ export function MerchantSubscriptionClient({
       });
       const data = await res.json();
       if (!res.ok || !data.ok) {
-        setError(data.error || "Renewal submission failed.");
+        setError(data.error || "Payment submission failed.");
         return;
       }
 
       setSuccess(
         isAr
-          ? "تم إرسال طلب التجديد بنجاح وسيتم تمديد الاشتراك فور مراجعة الإدارة."
-          : "Renewal receipt submitted. Your subscription will be extended once verified by an admin.",
+          ? "تم استلام طلب الدفع بنجاح. جاري مراجعة التحويل بواسطة الإدارة. سيتم تفعيل اشتراكك بعد التأكد من استلام المبلغ."
+          : "Payment request received. Our team is reviewing your InstaPay transfer and will activate your subscription once verified.",
       );
       setTxRef("");
       setFile(null);

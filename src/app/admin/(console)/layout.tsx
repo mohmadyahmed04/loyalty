@@ -17,6 +17,7 @@ import {
   QrCode,
 } from "lucide-react";
 import { requirePlatformAdmin } from "@/lib/auth/session";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getRequestLocale } from "@/lib/i18n/server";
 import { RecallLogo } from "@/components/brand/recall-logo";
 import { LanguageToggle } from "@/components/layout/language-toggle";
@@ -32,7 +33,15 @@ export default async function AdminLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const [, locale] = await Promise.all([requirePlatformAdmin(), getRequestLocale()]);
+  const [, locale, pendingCountRes] = await Promise.all([
+    requirePlatformAdmin(),
+    getRequestLocale(),
+    createSupabaseAdminClient()
+      .from("payment_requests")
+      .select("id", { count: "exact", head: true })
+      .in("status", ["PENDING_VERIFICATION", "SUBMITTED"]),
+  ]);
+  const pendingCount = pendingCountRes.count ?? 0;
   const isAr = locale === "ar";
 
   const links = [
@@ -87,6 +96,11 @@ export default async function AdminLayout({
               >
                 <Icon className="h-3.5 w-3.5 text-[#E4AD45]" />
                 <span>{item.label}</span>
+                {item.href === "/admin/payments" && pendingCount > 0 && (
+                  <span className="ms-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[#E4AD45] px-1 text-[10px] font-bold text-[#142431]">
+                    {pendingCount}
+                  </span>
+                )}
               </Link>
             );
           })}

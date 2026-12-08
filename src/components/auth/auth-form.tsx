@@ -33,8 +33,11 @@ export function AuthForm({
   const router = useRouter();
   const isAr = locale === "ar";
   const [fullName, setFullName] = React.useState("");
+  const [businessName, setBusinessName] = React.useState("");
+  const [phone, setPhone] = React.useState("");
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
+  const [acceptTerms, setAcceptTerms] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [infoMessage, setInfoMessage] = React.useState<string | null>(null);
   const [loading, setLoading] = React.useState(false);
@@ -60,41 +63,43 @@ export function AuthForm({
       const supabase = createSupabaseBrowserClient();
 
       if (mode === "signup") {
+        const regRes = await fetch("/api/public/merchant-register", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            fullName: fullName.trim(),
+            businessName: businessName.trim(),
+            email: email.trim(),
+            phone: phone.trim(),
+            password,
+            acceptTerms,
+            preferredLocale: locale,
+          }),
+        });
+        const regBody = (await regRes.json()) as { ok: boolean; error?: string };
+        if (!regRes.ok || !regBody.ok) {
+          setError(regBody.error || (isAr ? "تعذر إنشاء الحساب." : "Failed to create account."));
+          return;
+        }
+
+        const { error: signInAfterRegErr } = await supabase.auth.signInWithPassword({
+          email: email.trim(),
+          password,
+        });
+        if (signInAfterRegErr) {
+          setError(signInAfterRegErr.message);
+          return;
+        }
+
         const targetAfterAuth = sanitizeNextPath(
           nextPath,
           templateSlug
-            ? `/merchant/onboarding?template=${encodeURIComponent(templateSlug)}`
-            : "/merchant/onboarding",
+            ? `/merchant/cards/new?template=${encodeURIComponent(templateSlug)}`
+            : "/merchant",
         );
-
-        const { data, error: signUpError } = await supabase.auth.signUp({
-          email: email.trim(),
-          password,
-          options: {
-            data: {
-              full_name: fullName.trim(),
-              preferred_locale: locale,
-            },
-            emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(targetAfterAuth)}`,
-          },
-        });
-
-        if (signUpError) {
-          setError(signUpError.message);
-          return;
-        }
-
-        if (data.session) {
-          router.push(targetAfterAuth);
-          router.refresh();
-          return;
-        }
-
-        setInfoMessage(
-          isAr
-            ? "تم إنشاء الحساب بنجاح. يرجى تأكيد بريدك الإلكتروني ثم تسجيل الدخول."
-            : "Account created. Please check your email to confirm your address before signing in.",
-        );
+        router.push(targetAfterAuth);
+        router.refresh();
+        return;
       } else {
         const { error: signInError } = await supabase.auth.signInWithPassword({
           email: email.trim(),
@@ -133,11 +138,11 @@ export function AuthForm({
               ? "تسجيل الدخول"
               : "Sign in to your account"}
         </h1>
-        <p className="mt-1.5 text-sm text-slate-500">
+        <p className="mt-1.5 text-sm text-[#64748B]">
           {mode === "signup"
             ? isAr
-              ? "ابدأ بتجربة مجانية ١٤ يوماً وأطلق بطاقتك في دقائق."
-              : "Start your 14-day free trial and build your loyalty card."
+              ? "أنشئ حساب محلك مجاناً، صمّم بطاقة الولاء، وفعّل الاشتراك وقتما تكون جاهزاً."
+              : "Create your merchant account, design your draft loyalty card, and activate when ready."
             : isAr
               ? "لأصحاب المتاجر والموظفين ومديري المنصة."
               : "For merchant owners, staff scanners, and admins."}
@@ -165,18 +170,44 @@ export function AuthForm({
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
           {mode === "signup" && (
-            <div className="space-y-1.5">
-              <Label htmlFor="fullName">{isAr ? "الاسم الكامل" : "Full name"}</Label>
-              <Input
-                id="fullName"
-                type="text"
-                required
-                minLength={2}
-                placeholder={isAr ? "أحمد محمد" : "Alex Morgan"}
-                value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
-              />
-            </div>
+            <>
+              <div className="space-y-1.5">
+                <Label htmlFor="fullName">{isAr ? "الاسم الكامل" : "Full name"}</Label>
+                <Input
+                  id="fullName"
+                  type="text"
+                  required
+                  minLength={2}
+                  placeholder={isAr ? "أحمد محمد" : "Alex Morgan"}
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="businessName">{isAr ? "اسم المحل أو النشاط" : "Business name"}</Label>
+                <Input
+                  id="businessName"
+                  type="text"
+                  required
+                  minLength={2}
+                  placeholder={isAr ? "كافيه أو متجر..." : "Cairo Coffee"}
+                  value={businessName}
+                  onChange={(e) => setBusinessName(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="phone">{isAr ? "رقم الموبايل" : "Mobile phone"}</Label>
+                <Input
+                  id="phone"
+                  type="tel"
+                  required
+                  dir="ltr"
+                  placeholder="01012345678"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                />
+              </div>
+            </>
           )}
 
           <div className="space-y-1.5">
@@ -206,6 +237,45 @@ export function AuthForm({
             />
           </div>
 
+          {mode === "signup" && (
+            <label className="flex items-start gap-2.5 text-xs text-[#64748B] cursor-pointer">
+              <input
+                type="checkbox"
+                required
+                checked={acceptTerms}
+                onChange={(e) => setAcceptTerms(e.target.checked)}
+                className="mt-0.5 h-4 w-4 rounded border-[#E2E8F0] text-[#123E5C]"
+              />
+              <span>
+                {isAr ? (
+                  <>
+                    أوافق على{" "}
+                    <Link href="/terms" className="underline text-[#123E5C]">
+                      الشروط والأحكام
+                    </Link>{" "}
+                    و{" "}
+                    <Link href="/privacy" className="underline text-[#123E5C]">
+                      سياسة الخصوصية
+                    </Link>
+                    .
+                  </>
+                ) : (
+                  <>
+                    I agree to the{" "}
+                    <Link href="/terms" className="underline text-[#123E5C]">
+                      Terms
+                    </Link>{" "}
+                    and{" "}
+                    <Link href="/privacy" className="underline text-[#123E5C]">
+                      Privacy Policy
+                    </Link>
+                    .
+                  </>
+                )}
+              </span>
+            </label>
+          )}
+
           <Button type="submit" variant="primary" size="lg" className="w-full" disabled={loading}>
             {loading && <Loader2 className="h-4 w-4 animate-spin" />}
             {mode === "signup"
@@ -231,9 +301,9 @@ export function AuthForm({
             </>
           ) : (
             <>
-              {isAr ? "تريد إنشاء حساب تاجر جديد؟ " : "Want to register a new business? "}
-              <Link href="/apply" className="font-semibold text-indigo-600 hover:underline">
-                {isAr ? "قدّم عبر باقة Starter" : "Apply via InstaPay"}
+              {isAr ? "ليس لديك حساب بعد؟ " : "New to Recall? "}
+              <Link href="/signup" className="font-semibold text-[#123E5C] hover:underline">
+                {isAr ? "إنشاء حساب تاجر مجاني" : "Create a merchant account"}
               </Link>
             </>
           )}

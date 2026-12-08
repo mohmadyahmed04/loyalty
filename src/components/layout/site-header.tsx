@@ -70,7 +70,7 @@ export function SiteHeader({
                 <Link href="/login">{t.nav.login}</Link>
               </Button>
               <Button asChild variant="primary" size="sm">
-                <Link href="/apply">{t.nav.getStarted}</Link>
+                <Link href="/signup">{locale === "ar" ? "إنشاء حساب تاجر" : t.nav.getStarted}</Link>
               </Button>
             </>
           )}

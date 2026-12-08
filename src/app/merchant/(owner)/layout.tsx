@@ -49,24 +49,38 @@ export default async function MerchantOwnerLayout({
       firstProgramId={programs?.[0]?.id ?? null}
     >
       {!entitlements.operational && (
-        <div className="mb-6 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-900 flex flex-wrap items-center justify-between gap-3">
+        <div className="mb-6 rounded-2xl border border-[#E4AD45]/45 bg-[#E4AD45]/12 px-4 py-3 text-xs text-[#142431] flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            <AlertTriangle className="h-4 w-4 shrink-0 text-rose-600" />
+            <AlertTriangle className="h-4 w-4 shrink-0 text-[#B7791F]" />
             <span>
               {entitlements.organizationSuspended
                 ? isAr
                   ? "تم تعليق حساب المتجر. الوصول للبيانات متاح للقراءة فقط."
                   : "Merchant account suspended. Data remains preserved in read-only mode."
-                : isAr
-                  ? "انتهى الاشتراك أو لم يتم تفعيله. يمكنك استعراض البيانات أو تجديد الاشتراك الآن."
-                  : "Subscription inactive or expired. Read-only mode active; renewals restore visit scanning & enrollments."}
+                : entitlements.status === "EXPIRED" || entitlements.status === "SUSPENDED"
+                  ? isAr
+                    ? "اشتراكك انتهى. بيانات عملائك وبطاقاتهم محفوظة، وجدد اشتراكك علشان تكمل استخدام النظام."
+                    : "Your subscription has expired or is suspended. Customer data is preserved; renew to resume."
+                  : entitlements.status === "PENDING_PAYMENT"
+                    ? isAr
+                      ? "تم استلام طلب الدفع وبانتظار مراجعة الإدارة. يمكنك تصميم ومعاينة بطاقتك الآن."
+                      : "Payment request received and pending admin review. You can design and preview your draft card."
+                    : isAr
+                      ? "بطاقة الولاء الخاصة بمحلك جاهزة للتصميم. فعّل اشتراكك مقابل 300 جنيه شهريًا علشان تبدأ تسجيل العملاء والزيارات والمكافآت."
+                      : "Design your draft loyalty card for free. Activate your Starter subscription (300 EGP/mo) to publish and accept customers."}
             </span>
           </div>
           <Link
             href="/merchant/subscription"
-            className="rounded-lg bg-rose-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-800"
+            className="rounded-[10px] bg-[#123E5C] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#0E314A]"
           >
-            {isAr ? "تجديد الاشتراك" : "Renew Subscription"}
+            {entitlements.status === "EXPIRED" || entitlements.status === "SUSPENDED"
+              ? isAr
+                ? "جدد اشتراكك"
+                : "Renew Subscription"
+              : isAr
+                ? "فعّل اشتراكك الآن"
+                : "Activate Subscription"}
           </Link>
         </div>
       )}

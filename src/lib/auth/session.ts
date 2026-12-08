@@ -2,6 +2,9 @@ import "server-only";
 import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getSupabasePublicEnv } from "@/lib/supabase/env";
+import { isSubscriptionActiveOrTrial } from "@/lib/auth/entitlement-utils";
+
+export { isSubscriptionActiveOrTrial };
 
 export type MembershipRole = "OWNER" | "STAFF";
 export type PlatformRole = "USER" | "PLATFORM_ADMIN";
@@ -126,7 +129,7 @@ export async function requireMerchantOwner(): Promise<AuthContext & { membership
     if (ctx.profile.platform_role === "PLATFORM_ADMIN") {
       redirect("/admin");
     }
-    redirect("/apply");
+    redirect("/merchant/onboarding");
   }
   if (ctx.membership.role !== "OWNER") {
     redirect("/merchant/scanner");
@@ -140,13 +143,16 @@ export async function requireStaffOrOwner(): Promise<AuthContext & { membership:
     if (ctx.profile.platform_role === "PLATFORM_ADMIN") {
       redirect("/admin");
     }
-    redirect("/apply");
+    redirect("/merchant/onboarding");
   }
   return ctx as AuthContext & { membership: ActiveMembership };
 }
 
 export async function requirePlatformAdmin(): Promise<AuthContext> {
-  const ctx = await requireAuthenticatedUser();
+  const ctx = await getAuthContext();
+  if (!ctx) {
+    redirect("/admin/login");
+  }
   if (ctx.profile.platform_role !== "PLATFORM_ADMIN") {
     if (ctx.membership?.role === "OWNER") {
       redirect("/merchant");
@@ -154,27 +160,9 @@ export async function requirePlatformAdmin(): Promise<AuthContext> {
     if (ctx.membership?.role === "STAFF") {
       redirect("/merchant/scanner");
     }
-    redirect("/");
+    redirect("/admin/login");
   }
   return ctx;
-}
-
-export function isSubscriptionActiveOrTrial(sub: {
-  status: string;
-  trial_ends_at?: string | null;
-  current_period_ends_at?: string | null;
-} | null): boolean {
-  if (!sub) return false;
-  const now = Date.now();
-  if (sub.status === "ACTIVE") {
-    if (!sub.current_period_ends_at) return true;
-    return new Date(sub.current_period_ends_at).getTime() > now;
-  }
-  if (sub.status === "TRIAL") {
-    if (!sub.trial_ends_at) return false;
-    return new Date(sub.trial_ends_at).getTime() > now;
-  }
-  return false;
 }
 
 export interface MerchantEntitlements {
@@ -187,6 +175,7 @@ export interface MerchantEntitlements {
   maxLoyaltyPrograms: number;
   activeProgramsCount: number;
   canCreateProgram: boolean;
+  canPublishProgram: boolean;
   currentPeriodEndsAt: string | null;
   trialEndsAt: string | null;
   daysRemaining: number | null;
@@ -232,14 +221,15 @@ export async function getMerchantEntitlements(
 
   return {
     operational: subOperational,
-    status: sub?.status ?? "PENDING_ACTIVATION",
+    status: sub?.status ?? "UNPAID",
     planCode: planObj?.code ?? sub?.plan_code ?? "starter",
     planName: planObj?.name ?? "Starter",
     planNameAr: planObj?.name_ar ?? "الباقة الأساسية (Starter)",
     priceEgp: Number(planObj?.price_egp ?? 300),
     maxLoyaltyPrograms: maxPrograms,
     activeProgramsCount: currentPrograms,
-    canCreateProgram: subOperational && currentPrograms < maxPrograms,
+    canCreateProgram: !orgSuspended && currentPrograms < maxPrograms,
+    canPublishProgram: subOperational,
     currentPeriodEndsAt: sub?.current_period_ends_at ?? null,
     trialEndsAt: sub?.trial_ends_at ?? null,
     daysRemaining,

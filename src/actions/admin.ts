@@ -36,12 +36,14 @@ function revalidateAdminPaths() {
 export async function adminSetOrganizationStatusAction(
   organizationId: string,
   status: "ACTIVE" | "SUSPENDED",
+  reason?: string,
 ) {
   await requirePlatformAdmin();
   const supabase = await createSupabaseServerClient();
   const { error } = await supabase.rpc("admin_set_organization_status", {
     p_organization_id: organizationId,
     p_status: status,
+    p_reason: reason?.trim() || null,
   });
 
   if (error) {
@@ -50,6 +52,50 @@ export async function adminSetOrganizationStatusAction(
 
   revalidateAdminPaths();
   return { ok: true as const };
+}
+
+export async function adminSuspendOrRestoreSubscriptionAction(input: {
+  organizationId: string;
+  action: "SUSPEND" | "RESTORE";
+  reason?: string;
+}) {
+  await requirePlatformAdmin();
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase.rpc("admin_suspend_or_restore_subscription", {
+    p_organization_id: input.organizationId,
+    p_action: input.action,
+    p_reason: input.reason?.trim() || null,
+  });
+
+  if (error) {
+    return { ok: false as const, error: error.message };
+  }
+
+  revalidateAdminPaths();
+  return { ok: true as const, data };
+}
+
+export async function adminGrantComplimentarySubscriptionAction(input: {
+  organizationId: string;
+  expiresAt: string;
+  reason: string;
+  planCode?: string;
+}) {
+  await requirePlatformAdmin();
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase.rpc("admin_grant_complimentary_subscription", {
+    p_organization_id: input.organizationId,
+    p_expires_at: input.expiresAt,
+    p_reason: input.reason.trim(),
+    p_plan_code: input.planCode || "starter",
+  });
+
+  if (error) {
+    return { ok: false as const, error: error.message };
+  }
+
+  revalidateAdminPaths();
+  return { ok: true as const, data };
 }
 
 export async function adminUpdateSubscriptionAction(input: {
@@ -157,67 +203,20 @@ export async function adminReviewPaymentRequestAction(input: unknown) {
       idempotent_replay?: boolean;
     };
 
-    if (!res.idempotent_replay) {
-      await enqueueWebhookEvent({
-        eventType: "payment.approved",
-        idempotencyKey: `payment.approved:${res.payment_id}`,
-        organizationId: res.organization_id ?? null,
-        applicationId: res.application_id ?? null,
-        payload: {
-          payment_id: res.payment_id,
-          payment_request_id: res.payment_request_id,
-          purpose: res.purpose,
-        },
-      });
-
-      if (res.purpose === "INITIAL_SUBSCRIPTION" && res.invitation_id) {
-        await enqueueWebhookEvent({
-          eventType: "merchant.invited",
-          idempotencyKey: `merchant.invited:${res.invitation_id}`,
-          applicationId: res.application_id ?? null,
-          payload: {
-            invitation_id: res.invitation_id,
-            application_id: res.application_id ?? null,
-            email: res.owner_email ?? null,
-          },
-        });
-      } else if (res.organization_id) {
-        await enqueueWebhookEvent({
-          eventType: "subscription.renewed",
-          idempotencyKey: `subscription.renewed:${res.payment_id}`,
-          organizationId: res.organization_id,
-          payload: {
-            organization_id: res.organization_id,
-            subscription_id: res.subscription_id ?? null,
-            period_ends_at: res.period_ends_at ?? null,
-          },
-        });
-      }
-    }
-
     revalidateAdminPaths();
     const invitationUrl =
-      res.purpose === "INITIAL_SUBSCRIPTION" && res.invitation_id && !res.idempotent_replay
+      res.purpose === "INITIAL_SUBSCRIPTION" &&
+      res.invitation_id &&
+      !res.organization_id &&
+      !res.idempotent_replay
         ? `${getAppBaseUrl()}/merchant-invite/${rawInviteToken}`
         : null;
-
-    let merchantEmailSent = false;
-    if (invitationUrl && res.owner_email) {
-      const mailRes = await sendMerchantDecisionEmail({
-        paymentRequestId: res.payment_request_id,
-        toEmail: res.owner_email,
-        businessName: res.business_name || "Merchant",
-        decision: "APPROVED_INVITE",
-        invitationUrl,
-      });
-      merchantEmailSent = mailRes.delivered;
-    }
 
     return {
       ok: true as const,
       result: res,
       invitationUrl,
-      merchantEmailSent,
+      merchantEmailSent: false,
     };
   }
 
