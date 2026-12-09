@@ -475,7 +475,7 @@ export default async function HomePage() {
               </ul>
 
               <Button asChild variant="primary" size="lg" className="w-full">
-                <Link href="/apply?plan=starter">ابدأ الاشتراك والدفع عبر InstaPay</Link>
+                <Link href="/signup?plan=starter">ابدأ الآن وأنشئ حساب محلك</Link>
               </Button>
             </Card>
           </div>
@@ -514,7 +514,7 @@ export default async function HomePage() {
             </p>
             <div className="flex flex-wrap justify-center gap-3 pt-2">
               <Button asChild size="lg" variant="gold">
-                <Link href="/apply?plan=starter">فعّل اشتراك محلك الآن</Link>
+                <Link href="/signup?plan=starter">فعّل اشتراك محلك الآن</Link>
               </Button>
               <Button asChild size="lg" variant="outline" className="border-white/25 bg-transparent text-white hover:bg-white/10">
                 <a href="#designer">صمم البطاقة مجاناً أولاً</a>

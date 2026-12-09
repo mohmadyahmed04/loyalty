@@ -425,7 +425,7 @@ export function PublicCardDesigner() {
               className="w-full"
               onClick={() => trackFunnelClient("checkout_started", { source: "card_designer" })}
             >
-              <Link href="/apply?plan=starter&from=designer">
+              <Link href="/signup?plan=starter&from=designer">
                 <span>ابدأ التفعيل الآن بـ ٣٠٠ جنيه/شهر</span>
                 <ArrowLeft className="h-4 w-4" />
               </Link>

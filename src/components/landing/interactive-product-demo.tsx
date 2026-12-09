@@ -255,7 +255,7 @@ export function InteractiveProductDemo() {
               variant="primary"
               onClick={() => trackFunnelClient("checkout_started", { source: "product_demo" })}
             >
-              <Link href="/apply?plan=starter&from=demo">فعّل حساب محلك بـ ٣٠٠ جنيه/شهر</Link>
+              <Link href="/signup?plan=starter&from=demo">فعّل حساب محلك بـ ٣٠٠ جنيه/شهر</Link>
             </Button>
           </div>
         </div>

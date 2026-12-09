@@ -8,8 +8,10 @@ import {
   CheckCircle2,
   Copy,
   Loader2,
+  RefreshCw,
   Upload,
 } from "lucide-react";
+import Link from "next/link";
 import type { AppLocale } from "@/config/brand";
 import { Button } from "@/components/ui/button";
 import { Badge, Card } from "@/components/ui/card";
@@ -96,6 +98,17 @@ export function MerchantSubscriptionClient({
   const [success, setSuccess] = React.useState<string | null>(null);
   const [copiedPhone, setCopiedPhone] = React.useState(false);
   const [copiedAmount, setCopiedAmount] = React.useState(false);
+  const [refreshingStatus, setRefreshingStatus] = React.useState(false);
+
+  async function handleRefreshStatus() {
+    setRefreshingStatus(true);
+    try {
+      await fetch("/api/merchant/subscription-status", { cache: "no-store" });
+      router.refresh();
+    } finally {
+      setTimeout(() => setRefreshingStatus(false), 350);
+    }
+  }
 
   const hasPendingRequest = paymentRequests.some(
     (r) => r.status === "PENDING_VERIFICATION" || r.status === "SUBMITTED",
@@ -188,16 +201,50 @@ export function MerchantSubscriptionClient({
 
   return (
     <div className="space-y-6 max-w-4xl">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-          {isAr ? "الاشتراك والتجديد" : "Subscription, Entitlements & Renewal"}
-        </h1>
-        <p className="text-sm text-slate-500">
-          {isAr
-            ? "تفاصيل الباقة الحالية، حالة الاشتراك، والتجديد المبكر عبر InstaPay."
-            : "Monitor your active billing period, program quota, reminders, and submit InstaPay renewals."}
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-[#142431]">
+            {isAr ? "الاشتراك والتجديد" : "Subscription, Entitlements & Renewal"}
+          </h1>
+          <p className="text-sm text-[#64748B]">
+            {isAr
+              ? "تفاصيل الباقة الحالية، حالة الاشتراك، والتجديد المبكر عبر InstaPay."
+              : "Monitor your active billing period, program quota, reminders, and submit InstaPay renewals."}
+          </p>
+        </div>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={handleRefreshStatus}
+          disabled={refreshingStatus}
+        >
+          {refreshingStatus ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          ) : (
+            <RefreshCw className="h-3.5 w-3.5" />
+          )}
+          <span>{isAr ? "تحديث حالة الاشتراك" : "Refresh Subscription Status"}</span>
+        </Button>
       </div>
+
+      {subscription?.status === "ACTIVE" && operational && (
+        <Card className="p-4 border-emerald-200 bg-emerald-50 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 text-sm font-semibold text-[#16805D]">
+            <CheckCircle2 className="h-5 w-5 shrink-0" />
+            <span>
+              {isAr
+                ? "تم تفعيل اشتراكك بنجاح. تقدر دلوقتي تنشر بطاقة الولاء وتبدأ استقبال عملائك."
+                : "Your subscription is active. You can now publish your loyalty card and welcome customers."}
+            </span>
+          </div>
+          <Button asChild size="sm" variant="primary">
+            <Link href="/merchant/cards">
+              {isAr ? "نشر بطاقة الولاء" : "Publish Loyalty Card"}
+            </Link>
+          </Button>
+        </Card>
+      )}
 
       {notifications.length > 0 && (
         <Card className="p-4 border-amber-200 bg-amber-50/70 space-y-2">

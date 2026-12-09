@@ -63,11 +63,11 @@ export function AdminApplicationsClient({
         <h1 className="text-2xl font-bold tracking-tight text-slate-900">
           {isAr ? "طلبات انضمام التجار" : "Merchant Pre-Registration Applications"}
         </h1>
-        <p className="text-sm text-slate-500">
-          {isAr
-            ? "متابعة جميع طلبات التسجيل وإعادة إصدار روابط الدعوة المعتمدة."
-            : "Inspect merchant onboarding applications and reissue approved single-use invitation links."}
-        </p>
+          <p className="text-sm text-[#64748B]">
+            {isAr
+              ? "متابعة الطلبات السابقة وإصدار رابط إعداد حساب آمن لمرة واحدة لأي تاجر معتمد لم يفعّل حسابه بعد."
+              : "Inspect legacy applications and generate single-use account setup links for approved merchants without an account."}
+          </p>
       </div>
 
       {error && (
@@ -149,7 +149,7 @@ export function AdminApplicationsClient({
                         ) : (
                           <KeyRound className="h-3.5 w-3.5" />
                         )}
-                        <span>{isAr ? "إعادة إصدار الدعوة" : "Reissue Invite"}</span>
+                        <span>{isAr ? "إعداد حساب التاجر" : "Setup Merchant Account"}</span>
                       </Button>
                     ) : (
                       <span className="text-xs text-slate-400">

@@ -12,10 +12,14 @@ const registerSchema = z.object({
   email: z.string().trim().email("Valid email address is required").max(160),
   phone: z.string().trim().min(7, "Phone number is required").max(32),
   password: z.string().min(8, "Password must be at least 8 characters").max(128),
+  confirmPassword: z.string().min(8).max(128).optional(),
   acceptTerms: z.literal(true, {
     message: "You must accept the terms and privacy policy",
   }),
   preferredLocale: z.enum(["ar", "en"]).default("ar"),
+}).refine((data) => !data.confirmPassword || data.password === data.confirmPassword, {
+  message: "Passwords do not match",
+  path: ["confirmPassword"],
 });
 
 export async function POST(request: Request) {
@@ -133,7 +137,7 @@ export async function POST(request: Request) {
       .insert({
         name: parsed.data.businessName,
         slug: candidateSlug,
-        category: "retail",
+        category: "retail_store",
         phone_e164: normalizedPhone.e164,
         preferred_language: parsed.data.preferredLocale,
         migration_review_status: "NOT_REQUIRED",
@@ -142,13 +146,14 @@ export async function POST(request: Request) {
       .single();
 
     if (orgErr || !orgRow) {
+      await admin.auth.admin.deleteUser(userId).catch(() => {});
       return NextResponse.json(
         { ok: false, error: orgErr?.message || "Failed to initialize merchant workspace." },
         { status: 500 },
       );
     }
 
-    const { data: branchRow } = await admin
+    const { data: branchRow, error: branchErr } = await admin
       .from("branches")
       .insert({
         organization_id: orgRow.id,
@@ -159,7 +164,7 @@ export async function POST(request: Request) {
       .select("id")
       .single();
 
-    await admin.from("organization_memberships").insert({
+    const { error: memErr } = await admin.from("organization_memberships").insert({
       organization_id: orgRow.id,
       user_id: userId,
       role: "OWNER",
@@ -167,7 +172,7 @@ export async function POST(request: Request) {
       status: "ACTIVE",
     });
 
-    await admin.from("subscriptions").insert({
+    const { error: subErr } = await admin.from("subscriptions").insert({
       organization_id: orgRow.id,
       plan_id: starterPlan?.id ?? null,
       plan_code: "starter",
@@ -177,6 +182,22 @@ export async function POST(request: Request) {
       current_period_ends_at: null,
       is_complimentary: false,
     });
+
+    if (branchErr || memErr || subErr) {
+      await admin.from("organizations").delete().eq("id", orgRow.id);
+      await admin.auth.admin.deleteUser(userId).catch(() => {});
+      return NextResponse.json(
+        {
+          ok: false,
+          error:
+            memErr?.message ||
+            subErr?.message ||
+            branchErr?.message ||
+            "Failed to finish merchant provisioning. Please retry.",
+        },
+        { status: 500 },
+      );
+    }
 
     await admin.from("audit_logs").insert({
       organization_id: orgRow.id,

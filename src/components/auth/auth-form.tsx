@@ -37,6 +37,7 @@ export function AuthForm({
   const [phone, setPhone] = React.useState("");
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
+  const [confirmPassword, setConfirmPassword] = React.useState("");
   const [acceptTerms, setAcceptTerms] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [infoMessage, setInfoMessage] = React.useState<string | null>(null);
@@ -63,6 +64,14 @@ export function AuthForm({
       const supabase = createSupabaseBrowserClient();
 
       if (mode === "signup") {
+        if (password !== confirmPassword) {
+          setError(
+            isAr
+              ? "كلمة المرور وتأكيد كلمة المرور غير متطابقتين."
+              : "Password and confirm password do not match.",
+          );
+          return;
+        }
         const regRes = await fetch("/api/public/merchant-register", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -72,6 +81,7 @@ export function AuthForm({
             email: email.trim(),
             phone: phone.trim(),
             password,
+            confirmPassword,
             acceptTerms,
             preferredLocale: locale,
           }),
@@ -248,6 +258,24 @@ export function AuthForm({
               onChange={(e) => setPassword(e.target.value)}
             />
           </div>
+
+          {mode === "signup" && (
+            <div className="space-y-1.5">
+              <Label htmlFor="confirmPassword">
+                {isAr ? "تأكيد كلمة المرور" : "Confirm password"}
+              </Label>
+              <Input
+                id="confirmPassword"
+                type="password"
+                required
+                minLength={8}
+                autoComplete="new-password"
+                placeholder="••••••••"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+              />
+            </div>
+          )}
 
           {mode === "signup" && (
             <label className="flex items-start gap-2.5 text-xs text-[#64748B] cursor-pointer">
