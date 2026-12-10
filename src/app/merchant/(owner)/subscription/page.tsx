@@ -31,7 +31,7 @@ export default async function MerchantSubscriptionPage() {
     supabase
       .from("subscriptions")
       .select(
-        "id, status, plan_code, starts_at, current_period_ends_at, trial_ends_at, last_confirmed_payment_id, plan:plans(code, name, name_ar, price_egp, currency, billing_period_months, max_loyalty_programs)",
+        "id, status, plan_code, starts_at, current_period_ends_at, trial_ends_at, last_confirmed_payment_id, plan:plans!subscriptions_plan_id_fkey(code, name, name_ar, price_egp, currency, billing_period_months, max_loyalty_programs)",
       )
       .eq("organization_id", orgId)
       .maybeSingle(),

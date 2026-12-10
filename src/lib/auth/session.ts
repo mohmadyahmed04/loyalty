@@ -197,7 +197,7 @@ export async function getMerchantEntitlements(
     supabase
       .from("subscriptions")
       .select(
-        "status, plan_code, trial_ends_at, current_period_ends_at, plan:plans(code, name, name_ar, price_egp, max_loyalty_programs)",
+        "status, plan_code, trial_ends_at, current_period_ends_at, plan:plans!subscriptions_plan_id_fkey(code, name, name_ar, price_egp, max_loyalty_programs, feature_flags)",
       )
       .eq("organization_id", orgId)
       .maybeSingle(),

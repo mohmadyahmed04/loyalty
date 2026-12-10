@@ -31,7 +31,7 @@ export default async function AdminRenewalsPage() {
     admin
       .from("subscriptions")
       .select(
-        "id, organization_id, status, is_complimentary, starts_at, current_period_ends_at, plan:plans(price_egp, billing_period_months)",
+        "id, organization_id, status, is_complimentary, starts_at, current_period_ends_at, plan:plans!subscriptions_plan_id_fkey(price_egp, billing_period_months)",
       ),
     admin.from("payments").select("id, organization_id, amount, paid_at"),
     admin

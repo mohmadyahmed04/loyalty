@@ -117,7 +117,7 @@ export async function getCustomerSuccessCommandCenterData(adminUserId: string): 
       .is("deleted_at", null),
     admin
       .from("subscriptions")
-      .select("organization_id, status, starts_at, current_period_ends_at, is_complimentary, plan:plans(price_egp, billing_period_months)"),
+      .select("organization_id, status, starts_at, current_period_ends_at, is_complimentary, plan:plans!subscriptions_plan_id_fkey(price_egp, billing_period_months)"),
     admin.from("payments").select("organization_id, amount, paid_at"),
     admin
       .from("organization_memberships")

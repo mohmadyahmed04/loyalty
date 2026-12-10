@@ -39,7 +39,7 @@ export default async function AdminRevenuePage() {
       }),
     admin
       .from("subscriptions")
-      .select("organization_id, plan_code, status, is_complimentary, starts_at, current_period_ends_at, plan:plans(price_egp, billing_period_months)"),
+      .select("organization_id, plan_code, status, is_complimentary, starts_at, current_period_ends_at, plan:plans!subscriptions_plan_id_fkey(price_egp, billing_period_months)"),
     admin.from("payments").select("id, organization_id, amount, paid_at"),
     admin.from("subscription_history").select("organization_id, event_type, payment_id, created_at"),
     admin
