@@ -633,11 +633,35 @@ async function hardDeleteOrganizationByAdmin(
   admin: ReturnType<typeof createSupabaseAdminClient>,
   organizationId: string,
 ) {
+  const { data: orgReqRows } = await admin
+    .from("payment_requests")
+    .select("id")
+    .eq("organization_id", organizationId);
+  const reqIds = (orgReqRows || []).map((r) => r.id);
+
   await admin
     .from("subscriptions")
     .update({ last_confirmed_payment_id: null })
     .eq("organization_id", organizationId);
   await admin.from("subscription_history").delete().eq("organization_id", organizationId);
+  if (reqIds.length > 0) {
+    const { data: linkedPays } = await admin
+      .from("payments")
+      .select("id")
+      .in("payment_request_id", reqIds);
+    const linkedPayIds = (linkedPays || []).map((p) => p.id);
+    if (linkedPayIds.length > 0) {
+      await admin
+        .from("subscriptions")
+        .update({ last_confirmed_payment_id: null })
+        .in("last_confirmed_payment_id", linkedPayIds);
+      await admin.from("subscription_history").delete().in("payment_id", linkedPayIds);
+      await admin.from("merchant_invitations").delete().in("payment_id", linkedPayIds);
+      await admin.from("payments").delete().in("id", linkedPayIds);
+    }
+    await admin.from("notification_jobs").delete().in("payment_request_id", reqIds);
+    await admin.from("notification_logs").delete().in("payment_request_id", reqIds);
+  }
   await admin.from("payments").delete().eq("organization_id", organizationId);
   await admin.from("payment_requests").delete().eq("organization_id", organizationId);
   await admin.from("subscriptions").delete().eq("organization_id", organizationId);
@@ -776,6 +800,28 @@ export async function adminDeletePaymentRequestAction(paymentRequestId: string) 
   }
 
   const admin = createSupabaseAdminClient();
+  const { data: linkedPayments } = await admin
+    .from("payments")
+    .select("id")
+    .eq("payment_request_id", parsed.data);
+  const linkedPaymentIds = (linkedPayments || []).map((p) => p.id);
+
+  if (linkedPaymentIds.length > 0) {
+    await admin
+      .from("subscriptions")
+      .update({ last_confirmed_payment_id: null })
+      .in("last_confirmed_payment_id", linkedPaymentIds);
+    await admin.from("subscription_history").delete().in("payment_id", linkedPaymentIds);
+    await admin.from("merchant_invitations").delete().in("payment_id", linkedPaymentIds);
+    const { error: payDelErr } = await admin
+      .from("payments")
+      .delete()
+      .in("id", linkedPaymentIds);
+    if (payDelErr) {
+      return { ok: false as const, error: payDelErr.message };
+    }
+  }
+
   await admin.from("notification_jobs").delete().eq("payment_request_id", parsed.data);
   await admin.from("notification_logs").delete().eq("payment_request_id", parsed.data);
   const { error } = await admin.from("payment_requests").delete().eq("id", parsed.data);
@@ -789,6 +835,7 @@ export async function adminDeletePaymentRequestAction(paymentRequestId: string) 
     action: "ADMIN_DELETED_PAYMENT_REQUEST",
     target_type: "payment_request",
     target_id: parsed.data,
+    metadata: { deleted_linked_payments: linkedPaymentIds.length },
   });
 
   revalidateAdminPaths();
