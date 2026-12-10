@@ -250,7 +250,55 @@ export default async function MerchantCustomersPage({
         </Button>
       </form>
 
-      <Card className="overflow-x-auto">
+      {/* Mobile-First Compact Customer List */}
+      <div className="md:hidden space-y-2.5">
+        {paginated.length === 0 ? (
+          <Card className="p-8 text-center text-sm text-slate-500">
+            {isAr ? "لا يوجد عملاء مطابقون للبحث." : "No enrolled customers found."}
+          </Card>
+        ) : (
+          paginated.map((row) => {
+            const c = row.customer;
+            return (
+              <Link key={c.id} href={`/merchant/customers/${c.id}`} className="block">
+                <Card className="p-4 hover:border-[#123E5C]/30 transition-colors space-y-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-[#142431] truncate">
+                        {c.first_name} {c.last_name || ""}
+                      </p>
+                      <p className="text-xs font-mono text-[#8196A5]" dir="ltr">
+                        {c.phone_masked}
+                      </p>
+                    </div>
+                    <Badge variant="indigo">
+                      {isAr
+                        ? CUSTOMER_SEGMENT_LABELS[row.segment].ar
+                        : CUSTOMER_SEGMENT_LABELS[row.segment].en}
+                    </Badge>
+                  </div>
+                  <div className="flex items-center justify-between text-xs pt-1 border-t border-zinc-100">
+                    <span className="font-mono font-semibold text-[#123E5C] tabular-nums">
+                      {row.acc?.current_stamps ?? 0}/{requiredStamps} • {row.acc?.total_visits ?? 0}{" "}
+                      {isAr ? "زيارة" : "visits"}
+                    </span>
+                    <span className="text-[11px] text-[#8196A5]">
+                      {row.acc?.last_visit_at
+                        ? formatShortDate(row.acc.last_visit_at, locale)
+                        : isAr
+                          ? "لم يزر بعد"
+                          : "No visits"}
+                    </span>
+                  </div>
+                </Card>
+              </Link>
+            );
+          })
+        )}
+      </div>
+
+      {/* Desktop Table */}
+      <Card className="hidden md:block overflow-x-auto">
         {paginated.length === 0 ? (
           <div className="p-10 text-center text-sm text-slate-500">
             {isAr ? "لا يوجد عملاء مطابقون للبحث." : "No enrolled customers found."}

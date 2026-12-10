@@ -6,11 +6,12 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   Award,
   BarChart3,
+  Bell,
   CreditCard,
   History,
   LayoutDashboard,
+  LayoutGrid,
   LogOut,
-  Menu,
   Palette,
   Receipt,
   ScanLine,
@@ -18,12 +19,12 @@ import {
   Shield,
   UserCog,
   Users,
-  X,
 } from "lucide-react";
 import { BRAND_CONFIG, type AppLocale } from "@/config/brand";
 import { DICTIONARIES } from "@/lib/i18n/dictionaries";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { RecallMark } from "@/components/brand/recall-logo";
+import { MobileBottomNav } from "@/components/dashboard/mobile-bottom-nav";
 import { LanguageToggle } from "@/components/layout/language-toggle";
 import { Badge } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
@@ -31,6 +32,7 @@ import { cn } from "@/lib/utils";
 interface DashboardShellProps {
   locale: AppLocale;
   organizationName: string;
+  organizationLogoUrl?: string | null;
   subscriptionStatus: string;
   isPlatformAdmin: boolean;
   firstProgramId: string | null;
@@ -40,6 +42,7 @@ interface DashboardShellProps {
 export function DashboardShell({
   locale,
   organizationName,
+  organizationLogoUrl,
   subscriptionStatus,
   isPlatformAdmin,
   firstProgramId,
@@ -47,7 +50,6 @@ export function DashboardShell({
 }: DashboardShellProps) {
   const pathname = usePathname();
   const router = useRouter();
-  const [mobileOpen, setMobileOpen] = React.useState(false);
   const t = DICTIONARIES[locale];
   const isAr = locale === "ar";
 
@@ -59,15 +61,15 @@ export function DashboardShell({
   }
 
   const primaryNavItems = [
-    { href: "/merchant", label: isAr ? "الرئيسية" : t.dashboardNav.overview, icon: LayoutDashboard, exact: true },
-    { href: "/merchant/cards", label: isAr ? "برنامج الولاء" : t.dashboardNav.myCards, icon: CreditCard },
-    { href: "/merchant/customers", label: isAr ? "العملاء" : t.dashboardNav.customers, icon: Users },
-    { href: "/merchant/scanner", label: isAr ? "السكانر" : t.dashboardNav.scanner, icon: ScanLine },
-    { href: "/merchant/analytics", label: isAr ? "الأداء" : "Analytics", icon: BarChart3 },
-    { href: "/merchant/settings", label: isAr ? "الإعدادات" : t.dashboardNav.settings, icon: Settings },
+    { href: "/merchant", label: isAr ? "الرئيسية" : "Home", icon: LayoutDashboard, exact: true },
+    { href: "/merchant/customers", label: isAr ? "العملاء" : "Customers", icon: Users },
+    { href: "/merchant/scanner", label: isAr ? "السكانر" : "Scanner", icon: ScanLine },
+    { href: "/merchant/analytics", label: isAr ? "الأداء" : "Insights", icon: BarChart3 },
+    { href: "/merchant/more", label: isAr ? "المزيد" : "More", icon: LayoutGrid },
   ];
 
   const secondaryNavItems = [
+    { href: "/merchant/cards", label: isAr ? "برنامج الولاء" : t.dashboardNav.myCards, icon: CreditCard },
     {
       href: firstProgramId ? `/merchant/cards/${firstProgramId}/editor` : "/merchant/cards/new",
       label: t.dashboardNav.cardStudio,
@@ -77,6 +79,7 @@ export function DashboardShell({
     { href: "/merchant/visits", label: t.dashboardNav.visits, icon: History },
     { href: "/merchant/staff", label: t.dashboardNav.staff, icon: UserCog },
     { href: "/merchant/subscription", label: t.dashboardNav.subscription, icon: Receipt },
+    { href: "/merchant/settings", label: t.dashboardNav.settings, icon: Settings },
   ];
 
   async function handleSignOut() {
@@ -104,6 +107,14 @@ export function DashboardShell({
         </div>
 
         <nav className="space-y-1">
+          <Link
+            href="/merchant/scanner"
+            className="mb-3 flex items-center justify-center gap-2 rounded-xl bg-[#123E5C] px-3 py-2.5 text-sm font-bold text-white shadow-xs hover:bg-[#0f334d] transition-colors"
+          >
+            <ScanLine className="h-4 w-4 shrink-0" />
+            <span>{isAr ? "فتح السكانر" : "Open Scanner"}</span>
+          </Link>
+
           {primaryNavItems.map((item) => {
             const Icon = item.icon;
             const active = item.exact
@@ -113,7 +124,6 @@ export function DashboardShell({
               <Link
                 key={item.href}
                 href={item.href}
-                onClick={() => setMobileOpen(false)}
                 className={cn(
                   "flex items-center gap-2.5 rounded-[10px] px-3 py-2 text-sm font-medium transition-colors",
                   active
@@ -128,7 +138,7 @@ export function DashboardShell({
           })}
 
           <div className="pt-3 pb-1 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-            {isAr ? "أدوات إضافية" : "More"}
+            {isAr ? "إدارة النشاط" : "Management"}
           </div>
           {secondaryNavItems.map((item) => {
             const Icon = item.icon;
@@ -137,7 +147,6 @@ export function DashboardShell({
               <Link
                 key={item.href}
                 href={item.href}
-                onClick={() => setMobileOpen(false)}
                 className={cn(
                   "flex items-center gap-2.5 rounded-[10px] px-3 py-1.5 text-xs font-medium transition-colors",
                   active
@@ -154,7 +163,6 @@ export function DashboardShell({
           {isPlatformAdmin && (
             <Link
               href="/admin"
-              onClick={() => setMobileOpen(false)}
               className="mt-2 flex items-center gap-2.5 rounded-[10px] border border-[#E4AD45]/40 bg-[#E4AD45]/12 px-3 py-2 text-sm font-semibold text-[#142431] hover:bg-[#E4AD45]/20"
             >
               <Shield className="h-4 w-4 shrink-0 text-[#B7791F]" />
@@ -195,56 +203,60 @@ export function DashboardShell({
   );
 
   return (
-    <div className="min-h-screen flex bg-[var(--background)]">
+    <div className="min-h-dvh flex bg-[#F8F9FB] overflow-x-hidden">
       {/* Desktop Sidebar */}
       <aside className="hidden lg:block w-64 shrink-0 sticky top-0 h-screen">
         {sidebarContent}
       </aside>
 
-      {/* Mobile Drawer */}
-      {mobileOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden flex">
-          <div
-            className="fixed inset-0 bg-slate-950/40"
-            onClick={() => setMobileOpen(false)}
-          />
-          <div className="relative z-10 w-72 max-w-[85vw] h-full">
-            <button
-              type="button"
-              onClick={() => setMobileOpen(false)}
-              className="absolute end-3 top-3 rounded-lg p-1.5 text-slate-500 hover:bg-zinc-100"
-            >
-              <X className="h-5 w-5" />
-            </button>
-            {sidebarContent}
-          </div>
-        </div>
-      )}
-
       {/* Main Content */}
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="lg:hidden sticky top-0 z-30 flex items-center justify-between border-b border-zinc-200 bg-white px-4 py-3 no-print">
-          <button
-            type="button"
-            onClick={() => setMobileOpen(true)}
-            className="rounded-lg p-1.5 text-slate-700 hover:bg-zinc-100"
-            aria-label="Open menu"
-          >
-            <Menu className="h-5 w-5" />
-          </button>
-          <span className="text-sm font-bold text-slate-900 truncate">{organizationName}</span>
+        {/* Native-style Mobile App Header */}
+        <header className="lg:hidden sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-[#E2E8F0] bg-white/95 backdrop-blur-sm px-4 py-2.5 no-print">
+          <Link href="/merchant" className="flex items-center gap-2.5 min-w-0">
+            {organizationLogoUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={organizationLogoUrl}
+                alt={organizationName}
+                className="h-9 w-9 rounded-full object-cover border border-[#E2E8F0] shrink-0"
+              />
+            ) : (
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#123E5C] text-sm font-bold text-white">
+                {organizationName.slice(0, 1).toUpperCase()}
+              </div>
+            )}
+            <div className="min-w-0">
+              <p className="text-sm font-bold text-[#142431] truncate">{organizationName}</p>
+              <p className="text-[10px] font-medium text-[#8196A5]">
+                {subscriptionStatus === "ACTIVE"
+                  ? isAr
+                    ? "اشتراك نشط"
+                    : "Active Plan"
+                  : subscriptionStatus}
+              </p>
+            </div>
+          </Link>
+
           <Link
-            href="/merchant/scanner"
-            className="rounded-[10px] bg-[#123E5C] px-2.5 py-1.5 text-xs font-semibold text-white"
+            href="/merchant/subscription"
+            aria-label={isAr ? "الإشعارات والاشتراك" : "Notifications and subscription"}
+            className="relative flex h-10 w-10 items-center justify-center rounded-full border border-[#E2E8F0] bg-[#F8F9FB] text-[#123E5C] hover:bg-slate-100"
           >
-            {t.dashboardNav.scanner}
+            <Bell className="h-4 w-4" />
+            {subscriptionStatus !== "ACTIVE" && (
+              <span className="absolute top-2 end-2 h-2 w-2 rounded-full bg-[#E4AD45]" />
+            )}
           </Link>
         </header>
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
+        <main className="flex-1 p-4 sm:p-6 lg:p-8 pb-[calc(6rem+env(safe-area-inset-bottom))] lg:pb-8 max-w-7xl w-full mx-auto">
           {children}
         </main>
       </div>
+
+      {/* Persistent Mobile Bottom Navigation */}
+      <MobileBottomNav locale={locale} role="OWNER" />
     </div>
   );
 }

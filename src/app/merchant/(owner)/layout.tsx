@@ -44,6 +44,7 @@ export default async function MerchantOwnerLayout({
     <DashboardShell
       locale={locale}
       organizationName={auth.membership.organization.name}
+      organizationLogoUrl={auth.membership.organization.logo_url}
       subscriptionStatus={entitlements.status}
       isPlatformAdmin={auth.profile.platform_role === "PLATFORM_ADMIN"}
       firstProgramId={programs?.[0]?.id ?? null}

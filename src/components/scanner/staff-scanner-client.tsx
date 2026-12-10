@@ -5,9 +5,12 @@ import Link from "next/link";
 import { BrowserQRCodeReader, type IScannerControls } from "@zxing/browser";
 import {
   AlertCircle,
+  ArrowLeft,
+  ArrowRight,
   Camera,
   CameraOff,
   CheckCircle2,
+  Flashlight,
   Gift,
   History,
   KeyRound,
@@ -20,6 +23,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import type { AppLocale } from "@/config/brand";
+import { MobileBottomNav } from "@/components/dashboard/mobile-bottom-nav";
 import {
   createStaffRecoveryCodeAction,
   recordVisitAction,
@@ -56,6 +60,8 @@ export function StaffScannerClient({
 
   const [cameraActive, setCameraActive] = React.useState(false);
   const [cameraError, setCameraError] = React.useState<string | null>(null);
+  const [torchOn, setTorchOn] = React.useState(false);
+  const [torchSupported, setTorchSupported] = React.useState(false);
   const [selectedBranchId, setSelectedBranchId] = React.useState<string>(
     defaultBranchId || branches[0]?.id || "",
   );
@@ -156,6 +162,12 @@ export function StaffScannerClient({
         },
       );
       controlsRef.current = controls;
+      const stream = videoRef.current?.srcObject as MediaStream | null;
+      const track = stream?.getVideoTracks?.()[0];
+      if (track && typeof track.getCapabilities === "function") {
+        const caps = track.getCapabilities() as { torch?: boolean };
+        setTorchSupported(Boolean(caps.torch));
+      }
     } catch (err) {
       setCameraActive(false);
       setCameraError(
@@ -343,18 +355,44 @@ export function StaffScannerClient({
     });
   }
 
+  async function toggleTorch() {
+    const stream = videoRef.current?.srcObject as MediaStream | null;
+    const track = stream?.getVideoTracks?.()[0];
+    if (!track || !torchSupported) return;
+    try {
+      const next = !torchOn;
+      await track.applyConstraints({
+        advanced: [{ torch: next } as MediaTrackConstraintSet],
+      });
+      setTorchOn(next);
+    } catch {
+      setTorchSupported(false);
+    }
+  }
+
   return (
-    <div className="min-h-screen bg-[#FAFAFA]">
+    <div className="min-h-dvh bg-[#F8F9FB]">
       {/* Mobile-first Scanner Header */}
-      <header className="sticky top-0 z-20 border-b border-zinc-200 bg-white px-4 py-3">
+      <header className="sticky top-0 z-20 border-b border-[#E2E8F0] bg-white/95 backdrop-blur-sm px-4 py-3">
         <div className="mx-auto flex max-w-3xl items-center justify-between gap-3">
-          <div>
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-indigo-600">
-              {organizationName}
-            </p>
-            <h1 className="text-base font-bold text-slate-900">
-              {isAr ? "ماسح الكاشير" : "Staff Scanner"}
-            </h1>
+          <div className="flex items-center gap-2.5 min-w-0">
+            {role === "OWNER" && (
+              <Link
+                href="/merchant"
+                aria-label={isAr ? "رجوع" : "Back"}
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#E2E8F0] bg-[#F8F9FB] text-[#123E5C]"
+              >
+                {isAr ? <ArrowRight className="h-4 w-4" /> : <ArrowLeft className="h-4 w-4" />}
+              </Link>
+            )}
+            <div className="min-w-0">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#123E5C] truncate">
+                {organizationName}
+              </p>
+              <h1 className="text-base font-bold text-[#142431]">
+                {isAr ? "ماسح الكاشير" : "Staff Scanner"}
+              </h1>
+            </div>
           </div>
 
           <div className="flex items-center gap-2">
@@ -365,10 +403,10 @@ export function StaffScannerClient({
               </Link>
             </Button>
             {role === "OWNER" && (
-              <Button asChild variant="ghost" size="sm">
+              <Button asChild variant="ghost" size="sm" className="hidden sm:inline-flex">
                 <Link href="/merchant">
                   <LayoutDashboard className="h-4 w-4" />
-                  <span className="hidden sm:inline">{isAr ? "لوحة التاجر" : "Portal"}</span>
+                  <span>{isAr ? "لوحة التاجر" : "Portal"}</span>
                 </Link>
               </Button>
             )}
@@ -376,7 +414,7 @@ export function StaffScannerClient({
         </div>
       </header>
 
-      <main className="mx-auto max-w-3xl space-y-5 px-4 py-6">
+      <main className="mx-auto max-w-3xl space-y-5 px-4 py-5 pb-[calc(6rem+env(safe-area-inset-bottom))] lg:pb-8">
         {/* Branch selector */}
         {branches.length > 0 && (
           <Card className="p-4 flex items-center justify-between gap-3">
@@ -737,13 +775,37 @@ export function StaffScannerClient({
                 </div>
               )}
 
-              <div className="relative overflow-hidden rounded-2xl bg-slate-950 aspect-video flex items-center justify-center">
+              <div className="relative overflow-hidden rounded-2xl bg-slate-950 aspect-[4/3] sm:aspect-video flex items-center justify-center">
                 <video
                   ref={videoRef}
                   className={`h-full w-full object-cover ${cameraActive ? "block" : "hidden"}`}
                   muted
                   playsInline
                 />
+                {cameraActive && (
+                  <>
+                    <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+                      <div className="h-48 w-48 rounded-2xl border-2 border-[#E4AD45] shadow-[0_0_0_9999px_rgba(15,23,42,0.45)]" />
+                      <span className="mt-4 rounded-full bg-slate-950/80 px-3.5 py-1 text-xs font-semibold text-white">
+                        {isAr ? "وجّه الكاميرا لكود العميل" : "Point camera at customer QR code"}
+                      </span>
+                    </div>
+                    {torchSupported && (
+                      <button
+                        type="button"
+                        onClick={toggleTorch}
+                        aria-label={isAr ? "تشغيل الفلاش" : "Toggle flashlight"}
+                        className={`absolute top-3 end-3 flex h-10 w-10 items-center justify-center rounded-full border transition-colors ${
+                          torchOn
+                            ? "border-[#E4AD45] bg-[#E4AD45] text-[#142431]"
+                            : "border-white/30 bg-slate-900/70 text-white"
+                        }`}
+                      >
+                        <Flashlight className="h-4 w-4" />
+                      </button>
+                    )}
+                  </>
+                )}
                 {!cameraActive && (
                   <div className="text-center text-slate-400 p-6 space-y-2">
                     <Camera className="h-8 w-8 mx-auto opacity-60" />
@@ -777,7 +839,7 @@ export function StaffScannerClient({
             </Card>
 
             {/* Bounded Manual Customer Lookup */}
-            <Card className="p-5 space-y-4">
+            <Card id="lookup" className="p-5 space-y-4">
               <div>
                 <h2 className="text-sm font-semibold text-slate-900">
                   {isAr ? "بحث يدوي عن عميل" : "Manual Customer Lookup"}
@@ -835,6 +897,7 @@ export function StaffScannerClient({
           </>
         )}
       </main>
+      <MobileBottomNav locale={locale} role={role} hide={cameraActive} />
     </div>
   );
 }
