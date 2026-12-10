@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import QRCode from "qrcode";
 import { ShieldAlert } from "lucide-react";
@@ -14,6 +15,60 @@ import { Button } from "@/components/ui/button";
 
 export const dynamic = "force-dynamic";
 
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ token: string }>;
+}): Promise<Metadata> {
+  const { token } = await params;
+  if (!token || token.length < 16 || !getSupabasePublicEnv().isConfigured) {
+    return {
+      title: "استرجاع بطاقة الولاء | Recall",
+      manifest: "/api/public/card-manifest/invalid",
+      robots: { index: false, follow: false },
+    };
+  }
+
+  const admin = createSupabaseAdminClient();
+  const { data } = await admin.rpc("get_customer_card_by_access_digest", {
+    p_access_token_digest: sha256Hex(token),
+  });
+
+  if (!data || !data.organization) {
+    return {
+      title: "استرجاع بطاقة الولاء | Recall",
+      manifest: "/api/public/card-manifest/invalid",
+      robots: { index: false, follow: false },
+    };
+  }
+
+  const orgName = String(data.organization.name || "Recall Card");
+  const progName = String(data.version?.program_name || "Loyalty Card");
+  const design = (data.version?.design_config || {}) as { logoUrl?: string | null };
+  const logoUrl =
+    typeof design.logoUrl === "string" && design.logoUrl.startsWith("/")
+      ? design.logoUrl
+      : typeof data.organization.logo_url === "string" && data.organization.logo_url.startsWith("/")
+        ? data.organization.logo_url
+        : "/brand/apple-touch-icon.png";
+
+  return {
+    title: `${orgName} — ${progName}`,
+    applicationName: orgName,
+    manifest: `/api/public/card-manifest/${encodeURIComponent(token)}`,
+    appleWebApp: {
+      capable: true,
+      title: orgName.slice(0, 20),
+      statusBarStyle: "default",
+    },
+    icons: {
+      icon: logoUrl,
+      apple: logoUrl,
+    },
+    robots: { index: false, follow: false },
+  };
+}
+
 function InvalidCardLinkView() {
   return (
     <div
@@ -29,12 +84,15 @@ function InvalidCardLinkView() {
         </h1>
         <p className="text-xs text-slate-600 leading-relaxed">
           ممكن يكون الرابط ناقص، أو تم إلغاء الرابط القديم وإصدار رابط جديد لحماية بطاقتك.
-          تقدر تمسح كود QR المتجر من جديد وتختار «عندي بطاقة بالفعل» لاسترجاع بطاقتك
-          بالرمز السري (PIN)، أو تطلب من الكاشير في المكان استرجاع الرابط.
+          تقدر تسترجع بطاقتك بالرمز السري (PIN) أو تعرض بطاقاتك المحفوظة، أو تطلب من الكاشير
+          في المكان استرجاع الرابط.
         </p>
-        <div className="pt-2">
+        <div className="pt-2 space-y-2">
+          <Button asChild variant="primary" className="w-full">
+            <Link href="/card/recover">استرجاع بطاقتي بالرمز السري</Link>
+          </Button>
           <Button asChild variant="outline" className="w-full">
-            <Link href="/">العودة للصفحة الرئيسية</Link>
+            <Link href="/my-card">عرض بطاقاتي المحفوظة</Link>
           </Button>
         </div>
       </Card>

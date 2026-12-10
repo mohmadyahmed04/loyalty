@@ -131,6 +131,10 @@ export function CustomerCardClient({
   const [liveConnected, setLiveConnected] = React.useState(false);
   const [installPrompt, setInstallPrompt] = React.useState<BeforeInstallPromptEvent | null>(null);
   const [showSaveHint, setShowSaveHint] = React.useState(false);
+  const [installConfirmed, setInstallConfirmed] = React.useState(false);
+  const [networkOffline, setNetworkOffline] = React.useState(false);
+  const [hasMultipleSavedCards, setHasMultipleSavedCards] = React.useState(false);
+  const [platformHint, setPlatformHint] = React.useState<"ios" | "android" | "in_app" | "other">("other");
 
   // Security & Recovery settings
   const [showSecurityPanel, setShowSecurityPanel] = React.useState(
@@ -143,6 +147,10 @@ export function CustomerCardClient({
   const [securityError, setSecurityError] = React.useState<string | null>(null);
 
   const fetchLatestCard = React.useCallback(async () => {
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      setNetworkOffline(true);
+      return;
+    }
     try {
       const res = await fetch("/api/public/card/refresh", {
         method: "POST",
@@ -154,13 +162,14 @@ export function CustomerCardClient({
       const json = (await res.json()) as { cardData?: CustomerCardPayload };
       if (json.cardData) {
         setCardData(json.cardData);
+        setNetworkOffline(false);
       }
     } catch {
-      // Non-fatal fallback retry on next tick
+      setNetworkOffline(true);
     }
   }, [accessToken]);
 
-  // Sync persistent HttpOnly session cookie + non-sensitive UI reference on mount
+  // Sync persistent HttpOnly session cookie + non-sensitive UI reference + multi-card list
   React.useEffect(() => {
     void fetch("/api/public/session", {
       method: "POST",
@@ -168,8 +177,10 @@ export function CustomerCardClient({
       body: JSON.stringify({ token: accessToken }),
     }).catch(() => {});
 
-    if (cardData.program?.public_slug) {
-      try {
+    try {
+      const slug = cardData.program?.public_slug || cardData.card.id;
+      const cardPath = `/card/${encodeURIComponent(accessToken)}`;
+      if (cardData.program?.public_slug) {
         window.localStorage.setItem(
           `ls_card_ref_${cardData.program.public_slug}`,
           JSON.stringify({
@@ -178,14 +189,37 @@ export function CustomerCardClient({
             slug: cardData.program.public_slug,
           }),
         );
-      } catch {
-        // Ignore storage errors
       }
+      const listRaw = window.localStorage.getItem("recall_saved_cards_v1");
+      const existing = listRaw ? (JSON.parse(listRaw) as Array<{ slug: string; orgName: string; programName: string; cardPath: string; updatedAt: string }>) : [];
+      const filtered = Array.isArray(existing) ? existing.filter((c) => c && c.slug !== slug) : [];
+      const nextList = [
+        {
+          slug,
+          orgName: cardData.organization.name,
+          programName: cardData.version.program_name,
+          cardPath,
+          updatedAt: new Date().toISOString(),
+        },
+        ...filtered,
+      ].slice(0, 20);
+      window.localStorage.setItem("recall_saved_cards_v1", JSON.stringify(nextList));
+      queueMicrotask(() => setHasMultipleSavedCards(nextList.length > 1));
+    } catch {
+      // Ignore storage errors
     }
-  }, [accessToken, cardData.card.card_code, cardData.organization.name, cardData.program?.public_slug]);
+  }, [accessToken, cardData.card.card_code, cardData.card.id, cardData.organization.name, cardData.program?.public_slug, cardData.version.program_name]);
 
-  // PWA install prompt
+  // Detect browser platform + PWA install prompt
   React.useEffect(() => {
+    const ua = navigator.userAgent || "";
+    const isInApp = /FBAN|FBAV|Instagram|WhatsApp|Snapchat|Line|MicroMessenger|TikTok/i.test(ua);
+    const isIosDevice = /iPhone|iPad|iPod/i.test(ua);
+    const isAndroidDevice = /Android/i.test(ua);
+    queueMicrotask(() => {
+      setPlatformHint(isInApp ? "in_app" : isIosDevice ? "ios" : isAndroidDevice ? "android" : "other");
+    });
+
     function handlePrompt(e: Event) {
       e.preventDefault();
       setInstallPrompt(e as BeforeInstallPromptEvent);
@@ -329,9 +363,12 @@ export function CustomerCardClient({
   }
 
   async function handleAddToHomeScreen() {
-    if (installPrompt) {
+    if (installPrompt && platformHint !== "in_app") {
       await installPrompt.prompt();
-      await installPrompt.userChoice;
+      const choice = await installPrompt.userChoice;
+      if (choice.outcome === "accepted") {
+        setInstallConfirmed(true);
+      }
       setInstallPrompt(null);
       return;
     }
@@ -592,26 +629,70 @@ export function CustomerCardClient({
                   : "Share Card Link"}
             </span>
           </Button>
-          <Button type="button" variant="outline" onClick={handleAddToHomeScreen}>
+          <Button type="button" variant="primary" onClick={handleAddToHomeScreen}>
             <BookmarkPlus className="h-4 w-4" />
-            <span>{isAr ? "إضافة للشاشة الرئيسية" : "Add to Home Screen"}</span>
+            <span>{isAr ? "احفظ بطاقتك على الموبايل" : "Save Card to Phone"}</span>
           </Button>
         </div>
 
+        <p className="text-center text-[11px] text-slate-500">
+          {isAr
+            ? "خلي بطاقتك معاك وافتحها بسهولة في كل زيارة."
+            : "Keep your card handy and open it easily on every visit."}
+          {hasMultipleSavedCards && (
+            <>
+              {" • "}
+              <a href="/my-card" className="font-semibold text-[#123E5C] underline">
+                {isAr ? "عرض كل بطاقاتي" : "View All My Cards"}
+              </a>
+            </>
+          )}
+        </p>
+
+        {networkOffline && (
+          <Card className="p-3 text-xs text-amber-900 bg-amber-50 border-amber-200">
+            {isAr
+              ? "لا يوجد اتصال بالإنترنت حالياً — قد لا يعرض الرصيد آخر التحديثات حتى عودة الاتصال."
+              : "You are offline — balance shown may not reflect your latest store visits until reconnected."}
+          </Card>
+        )}
+
+        {installConfirmed && (
+          <Card className="p-3 text-xs text-emerald-900 bg-emerald-50 border-emerald-200">
+            {isAr
+              ? "تمت إضافة البطاقة للشاشة الرئيسية! افتح الأيقونة في أي وقت للوصول السريع لرصيدك."
+              : "Card added to your home screen! Tap the icon anytime to reopen your live card."}
+          </Card>
+        )}
+
         {showSaveHint && (
-          <Card className="p-3.5 text-xs text-slate-700 bg-indigo-50/70 border-indigo-200 space-y-1.5 leading-relaxed">
+          <Card className="p-3.5 text-xs text-slate-700 bg-indigo-50/70 border-indigo-200 space-y-2 leading-relaxed">
             <p className="font-semibold text-indigo-950">
-              {isAr ? "إضافة البطاقة للشاشة الرئيسية:" : "Add Card to Home Screen:"}
+              {isAr ? "احفظ بطاقتك على الموبايل:" : "Save Card to Home Screen:"}
             </p>
-            <p>
+            {platformHint === "in_app" ? (
+              <p className="font-medium text-amber-900 bg-amber-50 border border-amber-200 rounded-lg p-2">
+                {isAr
+                  ? "• أنت تفتح البطاقة من داخل تطبيق (مثل واتساب أو إنستجرام أو فيسبوك). اضغط على القائمة (⋮ أو المشاركة) واختر «فتح في المتصفح» (Chrome أو Safari) ثم احفظ البطاقة."
+                  : "• You are inside an in-app browser. Tap the menu and choose “Open in Chrome / Safari” first, then add the card to your home screen."}
+              </p>
+            ) : platformHint === "ios" ? (
+              <p>
+                {isAr
+                  ? "• على iPhone (Safari): اضغط أيقونة المشاركة (المربع والسهم لأعلى) ثم اختر «إضافة إلى الشاشة الرئيسية»."
+                  : "• iPhone (Safari): Tap Share then “Add to Home Screen”."}
+              </p>
+            ) : (
+              <p>
+                {isAr
+                  ? "• على Android (Chrome): افتح القائمة (⋮) ثم اختر «إضافة إلى الشاشة الرئيسية» أو «تثبيت التطبيق»."
+                  : "• Android (Chrome): Open menu (⋮) and tap “Add to Home Screen”."}
+              </p>
+            )}
+            <p className="text-[11px] text-slate-500 border-t border-indigo-200/70 pt-1.5">
               {isAr
-                ? "• على iPhone (Safari): اضغط أيقونة المشاركة (المربع والسهم لأعلى) ثم اختر «إضافة إلى الشاشة الرئيسية»."
-                : "• iPhone (Safari): Tap Share then “Add to Home Screen”."}
-            </p>
-            <p>
-              {isAr
-                ? "• على Android (Chrome): افتح القائمة (⋮) ثم اختر «إضافة إلى الشاشة الرئيسية» أو «تثبيت التطبيق»."
-                : "• Android (Chrome): Open menu (⋮) and tap “Add to Home Screen”."}
+                ? "لو كنت حفظت البطاقة سابقاً وكانت بتفتح الصفحة الرئيسية، احذف الأيقونة القديمة وأضفها من جديد — نقاطك وزياراتك محفوظة بالكامل."
+                : "If you previously saved an older icon that opened the homepage, remove the old icon and re-add it — your server-side visits and rewards remain intact."}
             </p>
           </Card>
         )}
