@@ -640,19 +640,49 @@ async function hardDeleteOrganizationByAdmin(
   await admin.from("subscription_history").delete().eq("organization_id", organizationId);
   await admin.from("payments").delete().eq("organization_id", organizationId);
   await admin.from("payment_requests").delete().eq("organization_id", organizationId);
-  await admin.from("loyalty_ledger").delete().eq("organization_id", organizationId);
-  await admin.from("rewards").delete().eq("organization_id", organizationId);
-  await admin.from("visits").delete().eq("organization_id", organizationId);
-  await admin.from("loyalty_events").delete().eq("organization_id", organizationId);
-  await admin.from("digital_cards").delete().eq("organization_id", organizationId);
-  await admin.from("loyalty_accounts").delete().eq("organization_id", organizationId);
-  await admin.from("loyalty_programs").delete().eq("organization_id", organizationId);
-  await admin.from("customers").delete().eq("organization_id", organizationId);
   await admin.from("subscriptions").delete().eq("organization_id", organizationId);
-  await admin.from("branches").delete().eq("organization_id", organizationId);
   await admin.from("organization_memberships").delete().eq("organization_id", organizationId);
-  const { error } = await admin.from("organizations").delete().eq("id", organizationId);
-  return error;
+  await admin.from("digital_cards").delete().eq("organization_id", organizationId);
+  await admin.from("loyalty_programs").delete().eq("organization_id", organizationId);
+
+  // loyalty_events / loyalty_ledger / visits have append-only triggers (prevent_mutation).
+  // Try hard delete first; if blocked by append-only trigger, soft-delete the organization cleanly.
+  const { error: ledgerErr } = await admin
+    .from("loyalty_ledger")
+    .delete()
+    .eq("organization_id", organizationId);
+
+  if (!ledgerErr) {
+    await admin.from("rewards").delete().eq("organization_id", organizationId);
+    await admin.from("visits").delete().eq("organization_id", organizationId);
+    const { error: evErr } = await admin
+      .from("loyalty_events")
+      .delete()
+      .eq("organization_id", organizationId);
+
+    if (!evErr) {
+      await admin.from("loyalty_accounts").delete().eq("organization_id", organizationId);
+      await admin.from("customers").delete().eq("organization_id", organizationId);
+      await admin.from("branches").delete().eq("organization_id", organizationId);
+      const { error: orgDelErr } = await admin
+        .from("organizations")
+        .delete()
+        .eq("id", organizationId);
+      if (!orgDelErr) return null;
+    }
+  }
+
+  // Fallback: archive/soft-delete org when append-only loyalty_events exist (all payments & subs are already deleted)
+  const { error: softErr } = await admin
+    .from("organizations")
+    .update({
+      deleted_at: new Date().toISOString(),
+      status: "SUSPENDED",
+      suspension_reason: "Deleted by platform admin",
+    })
+    .eq("id", organizationId);
+
+  return softErr;
 }
 
 export async function adminDeleteOrganizationAction(organizationId: string) {
@@ -701,6 +731,7 @@ export async function adminPurgeE2ETestDataAction() {
   const { data: testOrgs, error } = await admin
     .from("organizations")
     .select("id, slug")
+    .is("deleted_at", null)
     .or("slug.ilike.e2e-cafe-%,name.ilike.E2E Cafe %");
 
   if (error) {
