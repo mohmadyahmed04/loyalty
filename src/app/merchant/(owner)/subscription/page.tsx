@@ -2,6 +2,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getMerchantEntitlements, requireMerchantOwner } from "@/lib/auth/session";
 import { getRequestLocale } from "@/lib/i18n/server";
+import { resolveRangeCutoffIso } from "@/lib/analytics/retention";
 import { MerchantSubscriptionClient } from "@/components/merchant/merchant-subscription-client";
 
 export const dynamic = "force-dynamic";
@@ -12,6 +13,8 @@ export default async function MerchantSubscriptionPage() {
   const admin = createSupabaseAdminClient();
   const orgId = auth.membership.organizationId;
 
+  const d30Iso = resolveRangeCutoffIso("30d") ?? "";
+
   const [
     entitlements,
     { data: sub },
@@ -19,6 +22,9 @@ export default async function MerchantSubscriptionPage() {
     { data: paymentRequests },
     { data: history },
     { data: notifications },
+    { count: visits30dCount },
+    { count: returningCount },
+    { count: redeemed30dCount },
   ] = await Promise.all([
     getMerchantEntitlements(auth),
     supabase
@@ -49,6 +55,23 @@ export default async function MerchantSubscriptionPage() {
       .eq("organization_id", orgId)
       .order("created_at", { ascending: false })
       .limit(10),
+    supabase
+      .from("visits")
+      .select("id", { count: "exact", head: true })
+      .eq("organization_id", orgId)
+      .eq("status", "CONFIRMED")
+      .gte("visited_at", d30Iso),
+    supabase
+      .from("loyalty_accounts")
+      .select("id", { count: "exact", head: true })
+      .eq("organization_id", orgId)
+      .gte("total_visits", 2),
+    supabase
+      .from("rewards")
+      .select("id", { count: "exact", head: true })
+      .eq("organization_id", orgId)
+      .eq("status", "REDEEMED")
+      .gte("redeemed_at", d30Iso),
   ]);
 
   const rawPlan = sub?.plan;
@@ -87,6 +110,11 @@ export default async function MerchantSubscriptionPage() {
       }))}
       history={history || []}
       notifications={notifications || []}
+      valueSummary={{
+        confirmedVisits30d: visits30dCount ?? 0,
+        returningCustomers: returningCount ?? 0,
+        rewardsRedeemed30d: redeemed30dCount ?? 0,
+      }}
     />
   );
 }

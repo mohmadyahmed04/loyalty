@@ -102,8 +102,23 @@ export default async function MerchantCustomerDetailPage({
             </Badge>
           </div>
           <p className="text-xs text-slate-500 font-mono" dir="ltr">
-            {customer.phone_masked} • {isAr ? "انضم في" : "Joined"}{" "}
-            {formatShortDate(customer.created_at, locale)}
+            {customer.phone_masked} •{" "}
+            {customer.phone_verified
+              ? isAr
+                ? "هاتف موثق"
+                : "Phone Verified"
+              : isAr
+                ? "هاتف غير موثق"
+                : "Phone Unverified"}{" "}
+            •{" "}
+            {customer.marketing_consent
+              ? isAr
+                ? "موافق على التسويق"
+                : "Marketing Opt-In"
+              : isAr
+                ? "بدون موافقة تسويق"
+                : "No Marketing Consent"}{" "}
+            • {isAr ? "انضم في" : "Joined"} {formatShortDate(customer.created_at, locale)}
           </p>
         </div>
       </div>
@@ -151,6 +166,7 @@ export default async function MerchantCustomerDetailPage({
             customerId={customer.id}
             loyaltyAccountId={account?.id ?? null}
             isAnonymized={customer.status === "ANONYMIZED"}
+            marketingConsent={Boolean(customer.marketing_consent)}
           />
         </div>
       </Card>

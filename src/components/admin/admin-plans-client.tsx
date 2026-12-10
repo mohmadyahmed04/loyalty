@@ -1,8 +1,9 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Loader2, Plus } from "lucide-react";
+import { Eye, Loader2, Plus } from "lucide-react";
 import type { AppLocale } from "@/config/brand";
 import { adminUpsertPlanAction } from "@/actions/admin";
 import { Button } from "@/components/ui/button";
@@ -86,15 +87,23 @@ export function AdminPlansClient({
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-          {isAr ? "إدارة خطط الاشتراك" : "Subscription Plans Management"}
-        </h1>
-        <p className="text-sm text-slate-500">
-          {isAr
-            ? "تكوين الأسعار والحد الأقصى لبرامج الولاء وتطبيقها مباشرة على قواعد البيانات."
-            : "Configure subscription tiers, pricing, and max loyalty program entitlements."}
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+            {isAr ? "إدارة خطط الاشتراك" : "Subscription Plans Management"}
+          </h1>
+          <p className="text-sm text-slate-500">
+            {isAr
+              ? "تكوين الأسعار والحد الأقصى لبرامج الولاء وتطبيقها مباشرة على قواعد البيانات."
+              : "Configure subscription tiers, pricing, and max loyalty program entitlements."}
+          </p>
+        </div>
+        <Button asChild size="sm" variant="outline">
+          <Link href="/pricing?preview=drafts" target="_blank">
+            <Eye className="h-3.5 w-3.5" />
+            <span>{isAr ? "معاينة المسودات" : "Preview Draft Pricing"}</span>
+          </Link>
+        </Button>
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">

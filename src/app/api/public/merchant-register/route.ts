@@ -6,9 +6,12 @@ import { normalizePhoneNumber } from "@/lib/security/phone";
 import { sha256Hex } from "@/lib/security/tokens";
 import { slugifyText } from "@/lib/utils";
 
+import { BUSINESS_CATEGORIES } from "@/lib/loyalty/types";
+
 const registerSchema = z.object({
   fullName: z.string().trim().min(2, "Full name is required").max(120),
   businessName: z.string().trim().min(2, "Business name is required").max(120),
+  category: z.enum(BUSINESS_CATEGORIES).default("retail_store"),
   email: z.string().trim().email("Valid email address is required").max(160),
   phone: z.string().trim().min(7, "Phone number is required").max(32),
   password: z.string().min(8, "Password must be at least 8 characters").max(128),
@@ -137,7 +140,7 @@ export async function POST(request: Request) {
       .insert({
         name: parsed.data.businessName,
         slug: candidateSlug,
-        category: "retail_store",
+        category: parsed.data.category,
         phone_e164: normalizedPhone.e164,
         preferred_language: parsed.data.preferredLocale,
         migration_review_status: "NOT_REQUIRED",

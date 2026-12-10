@@ -66,23 +66,37 @@ export const cardDesignConfigSchema = z.object({
   rewardBadgeText: z.string().trim().max(80).default(""),
 });
 
-export const loyaltyOfferConfigSchema = z.object({
-  programName: z.string().trim().min(2, "Program name is required").max(80),
-  offerTitle: z.string().trim().min(2, "Offer headline is required").max(100),
-  rewardTitle: z.string().trim().min(2, "Reward title is required").max(80),
-  rewardDescription: z.string().trim().min(4, "Reward description is required").max(240),
-  requiredVisits: z.coerce.number().int().min(2, "Minimum 2 visits").max(30, "Maximum 30 visits"),
-  stampsPerVisit: z.coerce.number().int().min(1, "Minimum 1 stamp").max(10, "Maximum 10 stamps"),
-  minimumPurchaseAmount: z
-    .union([z.coerce.number().min(0).max(100000), z.null(), z.literal("")])
-    .transform((val) => (val === "" || val === null ? null : Number(val))),
-  termsAndConditions: z.string().trim().max(1000).default(""),
-  rewardExpirationDays: z
-    .union([z.coerce.number().int().min(1).max(3650), z.null(), z.literal("")])
-    .transform((val) => (val === "" || val === null ? null : Number(val))),
-  welcomeStamp: z.boolean().default(false),
-  visitCooldownMinutes: z.coerce.number().int().min(0).max(43200).default(0),
-});
+export const loyaltyOfferConfigSchema = z
+  .object({
+    programName: z.string().trim().min(2, "Program name is required").max(80),
+    offerTitle: z.string().trim().min(2, "Offer headline is required").max(100),
+    rewardTitle: z.string().trim().min(2, "Reward title is required").max(80),
+    rewardDescription: z.string().trim().min(4, "Reward description is required").max(240),
+    programType: z.enum(["VISITS", "POINTS"]).default("VISITS"),
+    pointsEarningMode: z.enum(["PER_PURCHASE", "FIXED_PER_VISIT"]).default("PER_PURCHASE"),
+    pointsPerUnit: z.coerce.number().int().min(1).max(1000).default(1),
+    egpPerPoint: z.coerce.number().int().min(1).max(10000).default(10),
+    requiredVisits: z.coerce.number().int().min(2, "Minimum 2 required").max(100000, "Maximum 100,000"),
+    stampsPerVisit: z.coerce.number().int().min(1, "Minimum 1 stamp").max(10, "Maximum 10 stamps"),
+    minimumPurchaseAmount: z
+      .union([z.coerce.number().min(0).max(100000), z.null(), z.literal("")])
+      .transform((val) => (val === "" || val === null ? null : Number(val))),
+    termsAndConditions: z.string().trim().max(1000).default(""),
+    rewardExpirationDays: z
+      .union([z.coerce.number().int().min(1).max(3650), z.null(), z.literal("")])
+      .transform((val) => (val === "" || val === null ? null : Number(val))),
+    welcomeStamp: z.boolean().default(false),
+    visitCooldownMinutes: z.coerce.number().int().min(0).max(43200).default(0),
+  })
+  .superRefine((val, ctx) => {
+    if (val.programType === "VISITS" && val.requiredVisits > 30) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["requiredVisits"],
+        message: "Maximum 30 visits for stamp programs",
+      });
+    }
+  });
 
 export const businessIdentitySchema = z.object({
   name: z.string().trim().min(2, "Business name must be at least 2 characters").max(120),

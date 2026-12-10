@@ -12,7 +12,13 @@ import {
   type LoyaltyOfferConfig,
 } from "@/lib/loyalty/types";
 import { CATEGORY_LABELS, SYSTEM_CARD_TEMPLATES } from "@/lib/loyalty/templates";
+import {
+  BUSINESS_ACTIVATION_GUIDANCE,
+  resolveGuidanceForCategory,
+  type BusinessSubCategory,
+} from "@/lib/loyalty/activation-guidance";
 import { createOrganizationAction, createProgramDraftAction } from "@/actions/merchant";
+import { clearPublicCardDraft, loadPublicCardDraft } from "@/lib/loyalty/draft-storage";
 import { TemplateGallery } from "@/components/templates/template-gallery";
 import { CardStudio } from "@/components/studio/card-studio";
 import { Button } from "@/components/ui/button";
@@ -64,11 +70,82 @@ export function OnboardingWizard({
   const [uploadingLogo, setUploadingLogo] = React.useState(false);
 
   // Step 2 state
+  const [subCategory, setSubCategory] = React.useState<BusinessSubCategory>(
+    (initialOrganization?.category as BusinessSubCategory) || "coffee_shop",
+  );
   const [selectedSlug, setSelectedSlug] = React.useState<string>(
     preselectedTemplateSlug || SYSTEM_CARD_TEMPLATES[0].slug,
   );
+  const activeGuidance = resolveGuidanceForCategory(subCategory);
   const [submitting, setSubmitting] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  const importedDraftRef = React.useRef(false);
+
+  React.useEffect(() => {
+    if (importedDraftRef.current) return;
+    const draft = loadPublicCardDraft();
+    if (!draft) return;
+    importedDraftRef.current = true;
+
+    if (!organization) {
+      queueMicrotask(() => {
+        setBusinessName(draft.businessName);
+        setCategory(draft.category);
+        setSubCategory(draft.category as BusinessSubCategory);
+      });
+      return;
+    }
+
+    if (!program) {
+      const tpl =
+        SYSTEM_CARD_TEMPLATES.find((t) => t.slug === draft.templateSlug) ??
+        SYSTEM_CARD_TEMPLATES[0];
+      const importedOffer: LoyaltyOfferConfig = {
+        ...tpl.defaultOfferConfig,
+        programName: draft.businessName
+          ? isAr
+            ? `برنامج ولاء ${draft.businessName}`
+            : `${draft.businessName} Loyalty`
+          : tpl.defaultOfferConfig.programName,
+        rewardTitle: draft.rewardTitle || tpl.defaultOfferConfig.rewardTitle,
+        programType: draft.programType,
+        pointsEarningMode: draft.pointsEarningMode,
+        pointsPerUnit: draft.pointsPerUnit,
+        egpPerPoint: draft.egpPerPoint,
+        requiredVisits: draft.requiredVisits,
+      };
+
+      queueMicrotask(() => {
+        setSubmitting(true);
+        createProgramDraftAction({
+          templateSlug: tpl.slug,
+          offerConfig: importedOffer,
+        })
+          .then((res) => {
+            if (res.ok) {
+              clearPublicCardDraft();
+              setProgram({
+                id: res.programId,
+                templateSlug: tpl.slug,
+                design: {
+                  ...tpl.defaultDesignConfig,
+                  businessName: draft.businessName || organization.name,
+                  backgroundColor: draft.backgroundStart,
+                  gradientColor: draft.backgroundEnd,
+                  accentColor: draft.accentColor,
+                  primaryTextColor: draft.textColor,
+                  stampIcon: draft.stampIcon,
+                  logoUrl: organization.logoUrl ?? tpl.defaultDesignConfig.logoUrl,
+                },
+                offer: importedOffer,
+              });
+              setStep(3);
+            }
+          })
+          .finally(() => setSubmitting(false));
+      });
+    }
+  }, [organization, program, isAr]);
 
   const wizardSteps = isAr
     ? [
@@ -164,6 +241,46 @@ export function OnboardingWizard({
         logoUrl: organization.logoUrl ?? tpl.defaultDesignConfig.logoUrl,
       },
       offer: tpl.defaultOfferConfig,
+    });
+    setStep(3);
+  }
+
+  async function handleUseRecommendedSetup() {
+    if (!organization) return;
+    const tpl =
+      SYSTEM_CARD_TEMPLATES.find((t) => t.slug === activeGuidance.recommendedTemplateSlug) ??
+      SYSTEM_CARD_TEMPLATES[0];
+    const recommendedOffer: LoyaltyOfferConfig = {
+      ...tpl.defaultOfferConfig,
+      programName: isAr ? activeGuidance.programNameAr : activeGuidance.programNameEn,
+      rewardTitle: isAr ? activeGuidance.rewardExampleAr : activeGuidance.rewardExampleEn,
+      requiredVisits: activeGuidance.recommendedStamps,
+    };
+
+    setSelectedSlug(tpl.slug);
+    setSubmitting(true);
+    setError(null);
+
+    const res = await createProgramDraftAction({
+      templateSlug: tpl.slug,
+      offerConfig: recommendedOffer,
+    });
+    setSubmitting(false);
+
+    if (!res.ok) {
+      setError(res.error);
+      return;
+    }
+
+    setProgram({
+      id: res.programId,
+      templateSlug: tpl.slug,
+      design: {
+        ...tpl.defaultDesignConfig,
+        businessName: organization.name,
+        logoUrl: organization.logoUrl ?? tpl.defaultDesignConfig.logoUrl,
+      },
+      offer: recommendedOffer,
     });
     setStep(3);
   }
@@ -376,6 +493,69 @@ export function OnboardingWizard({
               {error}
             </div>
           )}
+
+          {/* Contextual Recommended Setup Banner */}
+          <Card className="mb-8 border-[#123E5C]/20 bg-gradient-to-r from-[#123E5C]/5 via-white to-[#E4AD45]/10 p-5">
+            <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+              <div className="space-y-1.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="rounded-full bg-[#123E5C] px-2.5 py-0.5 text-[11px] font-semibold text-white">
+                    {isAr ? "إعداد مقترح لنشاطك" : "Recommended Starting Setup"}
+                  </span>
+                  <span className="text-xs font-medium text-slate-600">
+                    {isAr ? activeGuidance.labelAr : activeGuidance.labelEn}
+                  </span>
+                </div>
+                <p className="text-sm font-bold text-[#142431]">
+                  {isAr
+                    ? `${activeGuidance.recommendedStamps} زيارات ← ${activeGuidance.rewardExampleAr}`
+                    : `${activeGuidance.recommendedStamps} Visits → ${activeGuidance.rewardExampleEn}`}
+                </p>
+                <p className="text-xs text-slate-600">
+                  {isAr
+                    ? `جميع التوصيات قابلة للتعديل بالكامل في الخطوة التالية. دورة الزيارة المتوقعة: ~${activeGuidance.expectedVisitCycleDays} يوم.`
+                    : `Fully editable in the next step. Expected repeat visit cycle: ~${activeGuidance.expectedVisitCycleDays} days.`}
+                </p>
+
+                {organization.category === "retail_store" && (
+                  <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                    {(["clothing_store", "shoe_store", "perfume_store", "retail_store"] as BusinessSubCategory[]).map(
+                      (sub) => (
+                        <button
+                          key={sub}
+                          type="button"
+                          onClick={() => setSubCategory(sub)}
+                          className={cn(
+                            "rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors",
+                            subCategory === sub
+                              ? "border-[#123E5C] bg-[#123E5C] text-white"
+                              : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50",
+                          )}
+                        >
+                          {isAr
+                            ? BUSINESS_ACTIVATION_GUIDANCE[sub].labelAr
+                            : BUSINESS_ACTIVATION_GUIDANCE[sub].labelEn}
+                        </button>
+                      ),
+                    )}
+                  </div>
+                )}
+              </div>
+
+              <Button
+                type="button"
+                variant="primary"
+                disabled={submitting}
+                onClick={() => void handleUseRecommendedSetup()}
+                className="shrink-0"
+              >
+                {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
+                <span>
+                  {isAr ? "ابدأ بالإعداد المقترح" : "Start with Recommended Setup"}
+                </span>
+              </Button>
+            </div>
+          </Card>
 
           <TemplateGallery
             locale={locale}

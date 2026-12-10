@@ -454,3 +454,83 @@ export async function anonymizeCustomerAction(customerId: string) {
   revalidatePath(`/merchant/customers/${customerId}`);
   return { ok: true as const };
 }
+
+export async function updateCustomerPrivacyAndCorrectionAction(input: {
+  customerId: string;
+  firstName?: string;
+  lastName?: string | null;
+  marketingConsent?: boolean;
+}) {
+  const auth = await requireMerchantOwner();
+  const supabase = await createSupabaseServerClient();
+  const orgId = auth.membership.organizationId;
+
+  const { data: existing } = await supabase
+    .from("customers")
+    .select("id, first_name, last_name, marketing_consent, status")
+    .eq("id", input.customerId)
+    .eq("organization_id", orgId)
+    .maybeSingle();
+
+  if (!existing || existing.status === "ANONYMIZED") {
+    return { ok: false as const, error: "Customer not found or anonymized." };
+  }
+
+  const patch: Record<string, unknown> = {};
+  if (input.firstName && input.firstName.trim().length >= 1) {
+    patch.first_name = input.firstName.trim().slice(0, 80);
+  }
+  if (input.lastName !== undefined) {
+    patch.last_name = input.lastName?.trim() ? input.lastName.trim().slice(0, 80) : null;
+  }
+  if (typeof input.marketingConsent === "boolean") {
+    patch.marketing_consent = input.marketingConsent;
+  }
+
+  if (Object.keys(patch).length === 0) {
+    return { ok: true as const };
+  }
+
+  const { createSupabaseAdminClient } = await import("@/lib/supabase/admin");
+  const admin = createSupabaseAdminClient();
+
+  const { error } = await admin
+    .from("customers")
+    .update(patch)
+    .eq("id", input.customerId)
+    .eq("organization_id", orgId);
+
+  if (error) {
+    return { ok: false as const, error: error.message };
+  }
+
+  if (
+    typeof input.marketingConsent === "boolean" &&
+    input.marketingConsent !== existing.marketing_consent
+  ) {
+    await admin.from("consent_records").insert({
+      organization_id: orgId,
+      customer_id: input.customerId,
+      consent_type: "MARKETING",
+      granted: input.marketingConsent,
+      policy_version: "v1",
+      source: input.marketingConsent ? "MERCHANT_CORRECTION" : "CONSENT_WITHDRAWAL",
+    });
+  }
+
+  await admin.from("audit_logs").insert({
+    organization_id: orgId,
+    actor_user_id: auth.user.id,
+    actor_role: "OWNER",
+    action: "MERCHANT_UPDATED_CUSTOMER_PRIVACY_OR_CORRECTION",
+    target_type: "customer",
+    target_id: input.customerId,
+    metadata: {
+      updated_fields: Object.keys(patch),
+    },
+  });
+
+  revalidatePath("/merchant/customers");
+  revalidatePath(`/merchant/customers/${input.customerId}`);
+  return { ok: true as const };
+}

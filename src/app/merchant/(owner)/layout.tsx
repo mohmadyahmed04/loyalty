@@ -48,39 +48,21 @@ export default async function MerchantOwnerLayout({
       isPlatformAdmin={auth.profile.platform_role === "PLATFORM_ADMIN"}
       firstProgramId={programs?.[0]?.id ?? null}
     >
-      {!entitlements.operational && (
-        <div className="mb-6 rounded-2xl border border-[#E4AD45]/45 bg-[#E4AD45]/12 px-4 py-3 text-xs text-[#142431] flex flex-wrap items-center justify-between gap-3">
+      {entitlements.organizationSuspended && (
+        <div className="mb-5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs text-rose-900 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <AlertTriangle className="h-4 w-4 shrink-0 text-[#B7791F]" />
+            <AlertTriangle className="h-4 w-4 shrink-0 text-rose-600" />
             <span>
-              {entitlements.organizationSuspended
-                ? isAr
-                  ? "تم تعليق حساب المتجر. الوصول للبيانات متاح للقراءة فقط."
-                  : "Merchant account suspended. Data remains preserved in read-only mode."
-                : entitlements.status === "EXPIRED" || entitlements.status === "SUSPENDED"
-                  ? isAr
-                    ? "اشتراكك انتهى. بيانات عملائك وبطاقاتهم محفوظة، وجدد اشتراكك علشان تكمل استخدام النظام."
-                    : "Your subscription has expired or is suspended. Customer data is preserved; renew to resume."
-                  : entitlements.status === "PENDING_PAYMENT"
-                    ? isAr
-                      ? "تم استلام طلب الدفع وبانتظار مراجعة الإدارة. يمكنك تصميم ومعاينة بطاقتك الآن."
-                      : "Payment request received and pending admin review. You can design and preview your draft card."
-                    : isAr
-                      ? "بطاقة الولاء الخاصة بمحلك جاهزة للتصميم. فعّل اشتراكك مقابل 300 جنيه شهريًا علشان تبدأ تسجيل العملاء والزيارات والمكافآت."
-                      : "Design your draft loyalty card for free. Activate your Starter subscription (300 EGP/mo) to publish and accept customers."}
+              {isAr
+                ? "تم تعليق حساب المتجر. الوصول للبيانات متاح للقراءة فقط."
+                : "Merchant account suspended. Data remains preserved in read-only mode."}
             </span>
           </div>
           <Link
             href="/merchant/subscription"
-            className="rounded-[10px] bg-[#123E5C] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#0E314A]"
+            className="rounded-lg bg-rose-900 px-3 py-1 text-xs font-semibold text-white hover:bg-rose-950"
           >
-            {entitlements.status === "EXPIRED" || entitlements.status === "SUSPENDED"
-              ? isAr
-                ? "جدد اشتراكك"
-                : "Renew Subscription"
-              : isAr
-                ? "فعّل اشتراكك الآن"
-                : "Activate Subscription"}
+            {isAr ? "تفاصيل الاشتراك" : "Subscription Details"}
           </Link>
         </div>
       )}

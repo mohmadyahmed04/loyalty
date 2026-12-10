@@ -13,6 +13,13 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import type { AppLocale } from "@/config/brand";
+import {
+  CHURN_REASON_CODES,
+  CHURN_REASON_LABELS,
+  computeRenewalTimeline,
+  type ChurnReasonCode,
+} from "@/lib/retention/renewal-engine";
+import { submitOptionalMerchantChurnReasonAction } from "@/actions/renewal";
 import { Button } from "@/components/ui/button";
 import { Badge, Card } from "@/components/ui/card";
 import { Input, Label } from "@/components/ui/input";
@@ -28,6 +35,7 @@ export function MerchantSubscriptionClient({
   paymentRequests,
   history,
   notifications,
+  valueSummary,
 }: {
   locale: AppLocale;
   plan: {
@@ -86,6 +94,11 @@ export function MerchantSubscriptionClient({
     body: string;
     created_at: string;
   }>;
+  valueSummary?: {
+    confirmedVisits30d: number;
+    returningCustomers: number;
+    rewardsRedeemed30d: number;
+  };
 }) {
   const router = useRouter();
   const isAr = locale === "ar";
@@ -98,6 +111,9 @@ export function MerchantSubscriptionClient({
   const [success, setSuccess] = React.useState<string | null>(null);
   const [copiedPhone, setCopiedPhone] = React.useState(false);
   const [copiedAmount, setCopiedAmount] = React.useState(false);
+  const [churnReason, setChurnReason] = React.useState<ChurnReasonCode>("PRICE");
+  const [churnNotes, setChurnNotes] = React.useState("");
+  const [churnSent, setChurnSent] = React.useState(false);
   const [refreshingStatus, setRefreshingStatus] = React.useState(false);
 
   async function handleRefreshStatus() {
@@ -199,6 +215,11 @@ export function MerchantSubscriptionClient({
       ? subscription.current_period_ends_at
       : subscription?.trial_ends_at || subscription?.current_period_ends_at || null;
 
+  const renewalTimeline = computeRenewalTimeline({
+    status: subscription?.status ?? "UNPAID",
+    currentPeriodEndsAt: expiryDate,
+  });
+
   return (
     <div className="space-y-6 max-w-4xl">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -242,6 +263,97 @@ export function MerchantSubscriptionClient({
             <Link href="/merchant/cards">
               {isAr ? "نشر بطاقة الولاء" : "Publish Loyalty Card"}
             </Link>
+          </Button>
+        </Card>
+      )}
+
+      {valueSummary && (
+        <Card className="p-4 border-[#123E5C]/15 bg-white space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-bold text-[#142431]">
+              {isAr ? "ملخص القيمة المُسجلة (آخر ٣٠ يوم)" : "Measured Value Summary (Last 30 Days)"}
+            </p>
+            <Badge
+              variant={
+                renewalTimeline.urgency === "expired"
+                  ? "danger"
+                  : renewalTimeline.urgency === "urgent"
+                    ? "warning"
+                    : "neutral"
+              }
+            >
+              {isAr ? renewalTimeline.labelAr : renewalTimeline.labelEn}
+            </Badge>
+          </div>
+          <div className="grid grid-cols-3 gap-3 text-xs">
+            <div className="rounded-lg bg-slate-50 p-2.5">
+              <p className="text-slate-500">{isAr ? "زيارات مؤكدة" : "Confirmed Visits"}</p>
+              <p className="mt-1 text-lg font-bold text-[#142431] tabular-nums">
+                {valueSummary.confirmedVisits30d}
+              </p>
+            </div>
+            <div className="rounded-lg bg-slate-50 p-2.5">
+              <p className="text-slate-500">{isAr ? "عملاء عائدون" : "Returning Customers"}</p>
+              <p className="mt-1 text-lg font-bold text-[#142431] tabular-nums">
+                {valueSummary.returningCustomers}
+              </p>
+            </div>
+            <div className="rounded-lg bg-slate-50 p-2.5">
+              <p className="text-slate-500">{isAr ? "مكافآت مستبدلة" : "Rewards Redeemed"}</p>
+              <p className="mt-1 text-lg font-bold text-[#142431] tabular-nums">
+                {valueSummary.rewardsRedeemed30d}
+              </p>
+            </div>
+          </div>
+        </Card>
+      )}
+
+      {(subscription?.status === "EXPIRED" || subscription?.status === "CANCELLED") && !churnSent && (
+        <Card className="p-4 border-slate-200 bg-slate-50/70 space-y-3">
+          <div>
+            <p className="text-xs font-bold text-[#142431]">
+              {isAr ? "ملاحظات اختيارية حول عدم التجديد" : "Optional Feedback (Completely Optional)"}
+            </p>
+            <p className="text-[11px] text-slate-500">
+              {isAr
+                ? "لو حابب تشاركنا سبب التوقف — ده اختياري تماماً ومش مطلوب علشان تقدر تجدد في أي وقت."
+                : "Share why you paused or didn't renew if you'd like. Optional—never required."}
+            </p>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <select
+              value={churnReason}
+              onChange={(e) => setChurnReason(e.target.value as ChurnReasonCode)}
+              className="h-9 rounded-lg border border-zinc-200 bg-white px-2.5 text-xs"
+            >
+              {CHURN_REASON_CODES.map((code) => (
+                <option key={code} value={code}>
+                  {isAr ? CHURN_REASON_LABELS[code].ar : CHURN_REASON_LABELS[code].en}
+                </option>
+              ))}
+            </select>
+            <Input
+              value={churnNotes}
+              onChange={(e) => setChurnNotes(e.target.value)}
+              placeholder={isAr ? "ملاحظة إضافية (اختياري)" : "Optional note"}
+              className="h-9 text-xs sm:col-span-2"
+            />
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={async () => {
+              if (!subscription) return;
+              await submitOptionalMerchantChurnReasonAction({
+                subscriptionId: subscription.id,
+                reasonCode: churnReason,
+                notes: churnNotes,
+              });
+              setChurnSent(true);
+            }}
+          >
+            {isAr ? "إرسال الملاحظة" : "Send Optional Feedback"}
           </Button>
         </Card>
       )}

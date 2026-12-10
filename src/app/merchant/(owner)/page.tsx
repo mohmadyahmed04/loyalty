@@ -14,6 +14,10 @@ import {
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getMerchantEntitlements, requireMerchantOwner } from "@/lib/auth/session";
 import { getRequestLocale } from "@/lib/i18n/server";
+import { syncAndGetMerchantActivation } from "@/lib/activation/server";
+import { resolveGuidanceForCategory } from "@/lib/loyalty/activation-guidance";
+import { ActivationDashboard } from "@/components/merchant/activation-dashboard";
+import { RoiSimulator } from "@/components/loyalty/roi-simulator";
 import { Button } from "@/components/ui/button";
 import { Badge, Card } from "@/components/ui/card";
 import { formatInactivityDuration, formatShortDate } from "@/lib/utils";
@@ -213,6 +217,16 @@ export default async function MerchantOverviewPage({
   ];
 
   const publishedCount = (programs || []).filter((p) => p.status === "PUBLISHED").length;
+  const firstProgram = programs?.[0] ?? null;
+  const [activationSummary, guidance] = await Promise.all([
+    syncAndGetMerchantActivation({
+      organizationId: orgId,
+      operational: entitlements.operational,
+      firstProgramId: firstProgram?.id ?? null,
+      firstProgramSlug: firstProgram?.public_slug ?? null,
+    }),
+    Promise.resolve(resolveGuidanceForCategory(auth.membership.organization.category)),
+  ]);
 
   return (
     <div className="space-y-6">
@@ -253,6 +267,15 @@ export default async function MerchantOverviewPage({
           )}
         </div>
       </div>
+
+      <ActivationDashboard
+        locale={locale}
+        businessName={auth.membership.organization.name}
+        operational={entitlements.operational}
+        subscriptionStatus={entitlements.status}
+        summary={activationSummary}
+        guidance={guidance}
+      />
 
       {publishedCount === 0 && entitlements.operational && (
         <Card className="p-6 border-indigo-200 bg-gradient-to-r from-indigo-50/70 to-white flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -336,6 +359,8 @@ export default async function MerchantOverviewPage({
           </div>
         )}
       </Card>
+
+      <RoiSimulator locale={locale} />
     </div>
   );
 }

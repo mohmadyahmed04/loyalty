@@ -2,7 +2,11 @@ import "server-only";
 import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getSupabasePublicEnv } from "@/lib/supabase/env";
-import { isSubscriptionActiveOrTrial } from "@/lib/auth/entitlement-utils";
+import {
+  isSubscriptionActiveOrTrial,
+  resolvePlanFeatureFlags,
+  type PlanFeatureMap,
+} from "@/lib/auth/entitlement-utils";
 
 export { isSubscriptionActiveOrTrial };
 
@@ -180,6 +184,7 @@ export interface MerchantEntitlements {
   trialEndsAt: string | null;
   daysRemaining: number | null;
   organizationSuspended: boolean;
+  features: PlanFeatureMap;
 }
 
 export async function getMerchantEntitlements(
@@ -219,10 +224,20 @@ export async function getMerchantEntitlements(
     daysRemaining = Math.ceil((new Date(expiryIso).getTime() - Date.now()) / 86400_000);
   }
 
+  const planCode = planObj?.code ?? sub?.plan_code ?? "starter";
+  const features = resolvePlanFeatureFlags({
+    operational: subOperational,
+    planCode,
+    rawFeatureFlags:
+      planObj && "feature_flags" in planObj
+        ? (planObj.feature_flags as Record<string, unknown> | null)
+        : null,
+  });
+
   return {
     operational: subOperational,
     status: sub?.status ?? "UNPAID",
-    planCode: planObj?.code ?? sub?.plan_code ?? "starter",
+    planCode,
     planName: planObj?.name ?? "Starter",
     planNameAr: planObj?.name_ar ?? "الباقة الأساسية (Starter)",
     priceEgp: Number(planObj?.price_egp ?? 300),
@@ -234,5 +249,6 @@ export async function getMerchantEntitlements(
     trialEndsAt: sub?.trial_ends_at ?? null,
     daysRemaining,
     organizationSuspended: orgSuspended,
+    features,
   };
 }

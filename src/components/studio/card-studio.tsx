@@ -70,6 +70,8 @@ import {
   TabsTrigger,
 } from "@/components/ui/primitives";
 import { PublishSuccessView } from "./publish-success-view";
+import { StrategyQuestionnaire } from "@/components/loyalty/strategy-questionnaire";
+import { RoiSimulator } from "@/components/loyalty/roi-simulator";
 import { cn, slugifyText } from "@/lib/utils";
 
 interface StudioSnapshot {
@@ -162,6 +164,7 @@ export function CardStudio({
     initialPublicSlug || slugifyText(organization.slug || organization.name),
   );
   const [showPublishConfirmModal, setShowPublishConfirmModal] = React.useState(false);
+  const [showStrategyModal, setShowStrategyModal] = React.useState(false);
   const [showFullPreviewModal, setShowFullPreviewModal] = React.useState(false);
   const [publishResult, setPublishResult] = React.useState<{
     versionNumber: number;
@@ -1052,6 +1055,21 @@ export function CardStudio({
             <Sparkles className="h-4 w-4 text-indigo-600" />
           </div>
 
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="w-full border-[#123E5C]/25 bg-[#123E5C]/5 text-[#123E5C] hover:bg-[#123E5C]/10"
+            onClick={() => setShowStrategyModal(true)}
+          >
+            <Sparkles className="h-3.5 w-3.5 text-[#E4AD45]" />
+            <span>
+              {isAr
+                ? "استبيان الاستراتيجية ومحاكي الربحية"
+                : "Strategy Guide & ROI Simulator"}
+            </span>
+          </Button>
+
           {hasRuleChangesOnPublishedProgram && (
             <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900 flex gap-2">
               <AlertTriangle className="h-4 w-4 shrink-0 text-amber-700 mt-0.5" />
@@ -1096,36 +1114,107 @@ export function CardStudio({
               />
             </div>
 
+            <div className="space-y-1.5">
+              <Label>{isAr ? "نوع برنامج الولاء" : "Program Type"}</Label>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateOffer({
+                      programType: "VISITS",
+                      requiredVisits:
+                        snapshot.offer.requiredVisits > 30 ? 6 : snapshot.offer.requiredVisits,
+                    })
+                  }
+                  className={cn(
+                    "rounded-xl border px-3 py-2 text-xs font-semibold transition cursor-pointer",
+                    (snapshot.offer.programType ?? "VISITS") === "VISITS"
+                      ? "border-[#123E5C] bg-[#123E5C]/8 text-[#123E5C]"
+                      : "border-zinc-200 bg-white text-slate-600 hover:bg-zinc-50",
+                  )}
+                >
+                  {isAr ? "زيارات / أختام" : "Visits / Stamps"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateOffer({
+                      programType: "POINTS",
+                      pointsEarningMode: snapshot.offer.pointsEarningMode ?? "PER_PURCHASE",
+                      pointsPerUnit: snapshot.offer.pointsPerUnit ?? 1,
+                      egpPerPoint: snapshot.offer.egpPerPoint ?? 10,
+                      requiredVisits:
+                        snapshot.offer.requiredVisits < 20 ? 100 : snapshot.offer.requiredVisits,
+                    })
+                  }
+                  className={cn(
+                    "rounded-xl border px-3 py-2 text-xs font-semibold transition cursor-pointer",
+                    snapshot.offer.programType === "POINTS"
+                      ? "border-[#123E5C] bg-[#123E5C]/8 text-[#123E5C]"
+                      : "border-zinc-200 bg-white text-slate-600 hover:bg-zinc-50",
+                  )}
+                >
+                  {isAr ? "نقاط على المشتريات" : "Points Program"}
+                </button>
+              </div>
+            </div>
+
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label>{isAr ? "الزيارات المطلوبة" : "Required Visits"}</Label>
+                <Label>
+                  {snapshot.offer.programType === "POINTS"
+                    ? isAr
+                      ? "النقاط المطلوبة للمكافأة"
+                      : "Required Points"
+                    : isAr
+                      ? "الزيارات المطلوبة"
+                      : "Required Visits"}
+                </Label>
                 <Input
                   type="number"
                   min={2}
-                  max={30}
+                  max={snapshot.offer.programType === "POINTS" ? 100000 : 30}
                   value={snapshot.offer.requiredVisits}
-                  onChange={(e) =>
+                  onChange={(e) => {
+                    const maxVal = snapshot.offer.programType === "POINTS" ? 100000 : 30;
                     updateOffer({
-                      requiredVisits: Math.min(30, Math.max(2, Number(e.target.value) || 2)),
-                    })
-                  }
+                      requiredVisits: Math.min(maxVal, Math.max(2, Number(e.target.value) || 2)),
+                    });
+                  }}
                 />
               </div>
 
-              <div className="space-y-1.5">
-                <Label>{isAr ? "الأختام لكل زيارة" : "Stamps / Visit"}</Label>
-                <Input
-                  type="number"
-                  min={1}
-                  max={10}
-                  value={snapshot.offer.stampsPerVisit}
-                  onChange={(e) =>
-                    updateOffer({
-                      stampsPerVisit: Math.min(10, Math.max(1, Number(e.target.value) || 1)),
-                    })
-                  }
-                />
-              </div>
+              {snapshot.offer.programType === "POINTS" ? (
+                <div className="space-y-1.5">
+                  <Label>{isAr ? "ج.م لكل نقطة" : "EGP per Point"}</Label>
+                  <Input
+                    type="number"
+                    min={1}
+                    max={10000}
+                    value={snapshot.offer.egpPerPoint ?? 10}
+                    onChange={(e) =>
+                      updateOffer({
+                        egpPerPoint: Math.min(10000, Math.max(1, Number(e.target.value) || 10)),
+                      })
+                    }
+                  />
+                </div>
+              ) : (
+                <div className="space-y-1.5">
+                  <Label>{isAr ? "الأختام لكل زيارة" : "Stamps / Visit"}</Label>
+                  <Input
+                    type="number"
+                    min={1}
+                    max={10}
+                    value={snapshot.offer.stampsPerVisit}
+                    onChange={(e) =>
+                      updateOffer({
+                        stampsPerVisit: Math.min(10, Math.max(1, Number(e.target.value) || 1)),
+                      })
+                    }
+                  />
+                </div>
+              )}
             </div>
 
             <div className="space-y-1.5">
@@ -1247,6 +1336,43 @@ export function CardStudio({
           </div>
         </aside>
       </div>
+
+      {/* Strategy Questionnaire & ROI Simulator Modal */}
+      <Dialog open={showStrategyModal} onOpenChange={setShowStrategyModal}>
+        <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
+          <DialogTitle>
+            {isAr
+              ? "محرك استراتيجية الولاء واقتصاديات المكافأة"
+              : "Loyalty Strategy & Reward Economics"}
+          </DialogTitle>
+          <DialogDescription>
+            {isAr
+              ? "استخدم الاستبيان ومحاكي العائد لاختيار عدد زيارات ومكافأة متوازنة مع هوامش ربحك."
+              : "Use the optional questionnaire and ROI simulator to pick a sustainable visit threshold and reward."}
+          </DialogDescription>
+          <div className="mt-4 space-y-5">
+            <StrategyQuestionnaire
+              locale={locale}
+              onApplyRecommendation={(rec) => {
+                updateOffer({
+                  programName: isAr ? rec.programNameAr : rec.programNameEn,
+                  offerTitle: isAr ? rec.offerTitleAr : rec.offerTitleEn,
+                  rewardTitle: isAr ? rec.rewardTitleAr : rec.rewardTitleEn,
+                  rewardDescription: isAr ? rec.rewardDescriptionAr : rec.rewardDescriptionEn,
+                  requiredVisits: rec.requiredVisits,
+                  stampsPerVisit: rec.stampsPerVisit,
+                });
+                setShowStrategyModal(false);
+              }}
+            />
+            <RoiSimulator
+              locale={locale}
+              initialRequiredVisits={snapshot.offer.requiredVisits}
+              onChangeRequiredVisits={(v) => updateOffer({ requiredVisits: v })}
+            />
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {/* Publish Confirmation Dialog (with Rules-Change Warning + Custom Slug) */}
       <Dialog open={showPublishConfirmModal} onOpenChange={setShowPublishConfirmModal}>

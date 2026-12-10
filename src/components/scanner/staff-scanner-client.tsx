@@ -207,6 +207,20 @@ export function StaffScannerClient({
     }
 
     const parsedAmount = purchaseAmount.trim() ? Number(purchaseAmount) : null;
+    const isPointsPerPurchase =
+      resolved.rules.program_type === "POINTS" &&
+      resolved.rules.points_earning_mode !== "FIXED_PER_VISIT";
+    if (isPointsPerPurchase && (!parsedAmount || parsedAmount <= 0)) {
+      setActionError(
+        isAr
+          ? "أدخل قيمة الفاتورة بالجنيه لحساب النقاط"
+          : "Enter the purchase amount in EGP to calculate points",
+      );
+      visitSubmitLockRef.current = false;
+      setProcessingAction(false);
+      return;
+    }
+
     const parsedOverride =
       role === "OWNER" && stampsOverride.trim() ? Number(stampsOverride) : null;
 
@@ -486,12 +500,20 @@ export function StaffScannerClient({
               </div>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                {resolved.rules.minimum_purchase_amount && resolved.rules.minimum_purchase_amount > 0 ? (
+                {(resolved.rules.program_type === "POINTS" &&
+                  resolved.rules.points_earning_mode !== "FIXED_PER_VISIT") ||
+                (resolved.rules.minimum_purchase_amount &&
+                  resolved.rules.minimum_purchase_amount > 0) ? (
                   <div className="space-y-1">
                     <Label>
-                      {isAr
-                        ? `قيمة الفاتورة (الحد الأدنى ${resolved.rules.minimum_purchase_amount})`
-                        : `Purchase Amount (Min ${resolved.rules.minimum_purchase_amount})`}
+                      {resolved.rules.program_type === "POINTS" &&
+                      resolved.rules.points_earning_mode !== "FIXED_PER_VISIT"
+                        ? isAr
+                          ? `قيمة الفاتورة بالجنيه (${resolved.rules.points_per_unit ?? 1} نقطة لكل ${resolved.rules.egp_per_point ?? 10} ج.م)`
+                          : `Purchase Amount EGP (${resolved.rules.points_per_unit ?? 1} pt / ${resolved.rules.egp_per_point ?? 10} EGP)`
+                        : isAr
+                          ? `قيمة الفاتورة (الحد الأدنى ${resolved.rules.minimum_purchase_amount})`
+                          : `Purchase Amount (Min ${resolved.rules.minimum_purchase_amount})`}
                     </Label>
                     <Input
                       type="number"
@@ -499,7 +521,11 @@ export function StaffScannerClient({
                       step="0.01"
                       value={purchaseAmount}
                       onChange={(e) => setPurchaseAmount(e.target.value)}
-                      placeholder={String(resolved.rules.minimum_purchase_amount)}
+                      placeholder={
+                        resolved.rules.minimum_purchase_amount
+                          ? String(resolved.rules.minimum_purchase_amount)
+                          : "100"
+                      }
                     />
                   </div>
                 ) : null}

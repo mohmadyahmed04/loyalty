@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { getMerchantEntitlements, requireMerchantOwner } from "@/lib/auth/session";
+import { requireMerchantOwner } from "@/lib/auth/session";
 import { getRequestLocale } from "@/lib/i18n/server";
 import { OnboardingWizard } from "@/components/onboarding/onboarding-wizard";
 import type { BusinessCategory, CardDesignConfig, LoyaltyOfferConfig } from "@/lib/loyalty/types";
@@ -20,18 +20,15 @@ export default async function MerchantOnboardingPage({
   ]);
 
   const supabase = await createSupabaseServerClient();
-  const [entitlements, { data: programs }] = await Promise.all([
-    getMerchantEntitlements(auth),
-    supabase
-      .from("loyalty_programs")
-      .select("id, status, draft_design_config, draft_offer_config, template:card_templates(slug)")
-      .eq("organization_id", auth.membership.organizationId)
-      .is("deleted_at", null)
-      .order("created_at", { ascending: false })
-      .limit(5),
-  ]);
+  const { data: programs } = await supabase
+    .from("loyalty_programs")
+    .select("id, status, draft_design_config, draft_offer_config, template:card_templates(slug)")
+    .eq("organization_id", auth.membership.organizationId)
+    .is("deleted_at", null)
+    .order("created_at", { ascending: false })
+    .limit(5);
 
-  if (programs?.some((p) => p.status === "PUBLISHED") || !entitlements.operational) {
+  if (programs?.some((p) => p.status === "PUBLISHED")) {
     redirect("/merchant");
   }
 

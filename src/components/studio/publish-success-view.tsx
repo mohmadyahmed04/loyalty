@@ -14,6 +14,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import type { AppLocale } from "@/config/brand";
+import { recordCardActivationEventAction } from "@/actions/activation";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 
@@ -62,6 +63,9 @@ export function PublishSuccessView({
       if (active) {
         setQrPngUrl(png);
         setQrSvg(svg);
+        void recordCardActivationEventAction("ENROLLMENT_QR_GENERATED", {
+          enrollmentUrl,
+        });
       }
     }
     void gen();

@@ -3,6 +3,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { requireMerchantOwner } from "@/lib/auth/session";
 import { getRequestLocale } from "@/lib/i18n/server";
 import { extractRulesFingerprint, loyaltyOfferConfigSchema } from "@/lib/loyalty/schemas";
+import { recordVerifiedActivationEvent } from "@/lib/activation/server";
 import { CardStudio } from "@/components/studio/card-studio";
 import type { CardDesignConfig, LoyaltyOfferConfig, ProgramStatus } from "@/lib/loyalty/types";
 
@@ -33,6 +34,11 @@ export default async function MerchantCardEditorPage({
   if (!program) {
     notFound();
   }
+
+  // Record verified CARD_PREVIEW_COMPLETED milestone when owner opens Card Studio
+  await recordVerifiedActivationEvent(auth.membership.organizationId, "CARD_PREVIEW_COMPLETED", {
+    programId: program.id,
+  });
 
   let activeRulesFingerprint: string | null = null;
   let activeRulesHash: string | null = null;

@@ -4,7 +4,10 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { KeyRound, Loader2, ShieldAlert, ShieldCheck } from "lucide-react";
 import type { AppLocale } from "@/config/brand";
-import { anonymizeCustomerAction } from "@/actions/merchant";
+import {
+  anonymizeCustomerAction,
+  updateCustomerPrivacyAndCorrectionAction,
+} from "@/actions/merchant";
 import {
   createStaffRecoveryCodeAction,
   reissueCustomerCardAction,
@@ -16,11 +19,13 @@ export function CustomerDetailActions({
   customerId,
   loyaltyAccountId,
   isAnonymized,
+  marketingConsent,
 }: {
   locale: AppLocale;
   customerId: string;
   loyaltyAccountId: string | null;
   isAnonymized: boolean;
+  marketingConsent?: boolean;
 }) {
   const router = useRouter();
   const isAr = locale === "ar";
@@ -110,10 +115,38 @@ export function CustomerDetailActions({
           </>
         )}
         {!isAnonymized && (
-          <Button type="button" variant="destructive" size="sm" onClick={handleAnonymize} disabled={loading}>
-            <ShieldAlert className="h-3.5 w-3.5" />
-            <span>{isAr ? "إخفاء بيانات العميل" : "Anonymize Customer"}</span>
-          </Button>
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={async () => {
+                setLoading(true);
+                const res = await updateCustomerPrivacyAndCorrectionAction({
+                  customerId,
+                  marketingConsent: !marketingConsent,
+                });
+                setLoading(false);
+                if (!res.ok) setError(res.error);
+                else router.refresh();
+              }}
+              disabled={loading}
+            >
+              <span>
+                {marketingConsent
+                  ? isAr
+                    ? "سحب موافقة التسويق"
+                    : "Withdraw Marketing Consent"
+                  : isAr
+                    ? "تسجيل موافقة التسويق"
+                    : "Grant Marketing Consent"}
+              </span>
+            </Button>
+            <Button type="button" variant="destructive" size="sm" onClick={handleAnonymize} disabled={loading}>
+              <ShieldAlert className="h-3.5 w-3.5" />
+              <span>{isAr ? "إخفاء بيانات العميل" : "Anonymize Customer"}</span>
+            </Button>
+          </>
         )}
       </div>
 

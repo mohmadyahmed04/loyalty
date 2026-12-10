@@ -56,6 +56,10 @@ export interface ResolvedLoyaltyAccountPayload {
     status: string;
   };
   rules: {
+    program_type?: "VISITS" | "POINTS";
+    points_earning_mode?: "PER_PURCHASE" | "FIXED_PER_VISIT";
+    points_per_unit?: number;
+    egp_per_point?: number;
     required_stamps: number;
     stamps_per_visit: number;
     reward_title: string;

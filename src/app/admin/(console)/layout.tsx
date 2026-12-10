@@ -46,6 +46,11 @@ export default async function AdminLayout({
 
   const links = [
     { href: "/admin", label: isAr ? "نظرة عامة" : "Overview", icon: LayoutDashboard },
+    { href: "/admin/customer-success", label: isAr ? "نجاح العملاء" : "Customer Success", icon: Users },
+    { href: "/admin/activation", label: isAr ? "تفعيل التجار" : "Activation", icon: HeartPulse },
+    { href: "/admin/health", label: isAr ? "صحة التجار" : "Merchant Health", icon: Shield },
+    { href: "/admin/renewals", label: isAr ? "التجديد والاستعادة" : "Renewals & Win-Back", icon: CreditCard },
+    { href: "/admin/revenue", label: isAr ? "الإيرادات" : "Revenue", icon: BarChart3 },
     { href: "/admin/payments", label: isAr ? "مراجعة المدفوعات" : "Payments", icon: FileCheck2 },
     { href: "/admin/applications", label: isAr ? "الطلبات" : "Applications", icon: ClipboardList },
     { href: "/admin/merchants", label: isAr ? "المتاجر" : "Merchants", icon: Building2 },

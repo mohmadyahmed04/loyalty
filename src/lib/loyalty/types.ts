@@ -96,11 +96,21 @@ export interface CardDesignConfig {
   rewardBadgeText: string;
 }
 
+export const PROGRAM_TYPES = ["VISITS", "POINTS"] as const;
+export type ProgramType = (typeof PROGRAM_TYPES)[number];
+
+export const POINTS_EARNING_MODES = ["PER_PURCHASE", "FIXED_PER_VISIT"] as const;
+export type PointsEarningMode = (typeof POINTS_EARNING_MODES)[number];
+
 export interface LoyaltyOfferConfig {
   programName: string;
   offerTitle: string;
   rewardTitle: string;
   rewardDescription: string;
+  programType?: ProgramType;
+  pointsEarningMode?: PointsEarningMode;
+  pointsPerUnit?: number;
+  egpPerPoint?: number;
   requiredVisits: number;
   stampsPerVisit: number;
   minimumPurchaseAmount: number | null;

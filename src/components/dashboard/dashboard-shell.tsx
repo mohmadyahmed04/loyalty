@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   Award,
+  BarChart3,
   CreditCard,
   History,
   LayoutDashboard,
@@ -57,20 +58,24 @@ export function DashboardShell({
     return <>{children}</>;
   }
 
-  const navItems = [
-    { href: "/merchant", label: t.dashboardNav.overview, icon: LayoutDashboard, exact: true },
-    { href: "/merchant/cards", label: t.dashboardNav.myCards, icon: CreditCard },
+  const primaryNavItems = [
+    { href: "/merchant", label: isAr ? "الرئيسية" : t.dashboardNav.overview, icon: LayoutDashboard, exact: true },
+    { href: "/merchant/cards", label: isAr ? "برنامج الولاء" : t.dashboardNav.myCards, icon: CreditCard },
+    { href: "/merchant/customers", label: isAr ? "العملاء" : t.dashboardNav.customers, icon: Users },
+    { href: "/merchant/scanner", label: isAr ? "السكانر" : t.dashboardNav.scanner, icon: ScanLine },
+    { href: "/merchant/analytics", label: isAr ? "الأداء" : "Analytics", icon: BarChart3 },
+    { href: "/merchant/settings", label: isAr ? "الإعدادات" : t.dashboardNav.settings, icon: Settings },
+  ];
+
+  const secondaryNavItems = [
     {
       href: firstProgramId ? `/merchant/cards/${firstProgramId}/editor` : "/merchant/cards/new",
       label: t.dashboardNav.cardStudio,
       icon: Palette,
     },
-    { href: "/merchant/customers", label: t.dashboardNav.customers, icon: Users },
-    { href: "/merchant/visits", label: t.dashboardNav.visits, icon: History },
     { href: "/merchant/rewards", label: t.dashboardNav.rewards, icon: Award },
-    { href: "/merchant/scanner", label: t.dashboardNav.scanner, icon: ScanLine },
+    { href: "/merchant/visits", label: t.dashboardNav.visits, icon: History },
     { href: "/merchant/staff", label: t.dashboardNav.staff, icon: UserCog },
-    { href: "/merchant/settings", label: t.dashboardNav.settings, icon: Settings },
     { href: "/merchant/subscription", label: t.dashboardNav.subscription, icon: Receipt },
   ];
 
@@ -99,7 +104,7 @@ export function DashboardShell({
         </div>
 
         <nav className="space-y-1">
-          {navItems.map((item) => {
+          {primaryNavItems.map((item) => {
             const Icon = item.icon;
             const active = item.exact
               ? pathname === item.href
@@ -117,6 +122,30 @@ export function DashboardShell({
                 )}
               >
                 <Icon className="h-4 w-4 shrink-0" />
+                <span>{item.label}</span>
+              </Link>
+            );
+          })}
+
+          <div className="pt-3 pb-1 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+            {isAr ? "أدوات إضافية" : "More"}
+          </div>
+          {secondaryNavItems.map((item) => {
+            const Icon = item.icon;
+            const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                onClick={() => setMobileOpen(false)}
+                className={cn(
+                  "flex items-center gap-2.5 rounded-[10px] px-3 py-1.5 text-xs font-medium transition-colors",
+                  active
+                    ? "bg-[#123E5C] text-white shadow-xs"
+                    : "text-[#64748B] hover:bg-[#F8F9FB] hover:text-[#123E5C]",
+                )}
+              >
+                <Icon className="h-3.5 w-3.5 shrink-0" />
                 <span>{item.label}</span>
               </Link>
             );

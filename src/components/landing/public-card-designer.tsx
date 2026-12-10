@@ -18,6 +18,7 @@ import {
   savePublicCardDraft,
 } from "@/lib/loyalty/draft-storage";
 import { trackFunnelClient } from "@/lib/analytics/funnel-client";
+import { cn } from "@/lib/utils";
 import { LoyaltyCardPreview } from "@/components/loyalty/loyalty-card-preview";
 import { Button } from "@/components/ui/button";
 import { Badge, Card } from "@/components/ui/card";
@@ -78,6 +79,8 @@ export function PublicCardDesigner() {
   const [logoDataUrl, setLogoDataUrl] = React.useState<string | null>(null);
   const [paletteIdx, setPaletteIdx] = React.useState(0);
   const [customPrimary, setCustomPrimary] = React.useState(PALETTES[0].primary);
+  const [programType, setProgramType] = React.useState<"VISITS" | "POINTS">("VISITS");
+  const [egpPerPoint, setEgpPerPoint] = React.useState(10);
   const [rewardTitle, setRewardTitle] = React.useState("مشروبك المفضل مجاناً");
   const [requiredVisits, setRequiredVisits] = React.useState(6);
   const [stampIcon, setStampIcon] = React.useState<StampIconKey>("coffee");
@@ -91,6 +94,8 @@ export function PublicCardDesigner() {
       queueMicrotask(() => {
         setBusinessName(existing.businessName);
         setCategory(existing.category);
+        setProgramType(existing.programType);
+        setEgpPerPoint(existing.egpPerPoint);
         setLogoDataUrl(existing.logoDataUrl);
         setCustomPrimary(existing.primaryColor);
         setRewardTitle(existing.rewardTitle);
@@ -112,6 +117,8 @@ export function PublicCardDesigner() {
   function persistDraft(next?: Partial<{
     businessName: string;
     category: BusinessCategory;
+    programType: "VISITS" | "POINTS";
+    egpPerPoint: number;
     logoDataUrl: string | null;
     primary: string;
     rewardTitle: string;
@@ -122,6 +129,10 @@ export function PublicCardDesigner() {
       templateSlug: "minimal-coffee",
       businessName: next?.businessName ?? businessName,
       category: next?.category ?? category,
+      programType: next?.programType ?? programType,
+      pointsEarningMode: "PER_PURCHASE",
+      pointsPerUnit: 1,
+      egpPerPoint: next?.egpPerPoint ?? egpPerPoint,
       logoDataUrl: next?.logoDataUrl !== undefined ? next.logoDataUrl : logoDataUrl,
       backgroundStart: palette.bgStart,
       backgroundEnd: palette.bgEnd,
@@ -217,6 +228,50 @@ export function PublicCardDesigner() {
           </div>
         </div>
 
+        <div className="space-y-2">
+          <Label>تحب تكافئ عملاءك إزاي؟</Label>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <button
+              type="button"
+              onClick={() => {
+                markStarted();
+                setProgramType("VISITS");
+                const nextVisits = requiredVisits > 30 ? 6 : requiredVisits;
+                setRequiredVisits(nextVisits);
+                persistDraft({ programType: "VISITS", requiredVisits: nextVisits });
+              }}
+              className={cn(
+                "rounded-xl border p-3 text-right transition",
+                programType === "VISITS"
+                  ? "border-[#123E5C] bg-[#123E5C]/5 text-[#123E5C]"
+                  : "border-zinc-200 bg-white text-slate-700 hover:bg-zinc-50",
+              )}
+            >
+              <p className="text-xs font-bold">بعد عدد زيارات أو مشتريات</p>
+              <p className="mt-0.5 text-[11px] text-slate-500">مناسب للكافيهات والحلاقين والمغاسل</p>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                markStarted();
+                setProgramType("POINTS");
+                const nextPts = requiredVisits < 20 ? 100 : requiredVisits;
+                setRequiredVisits(nextPts);
+                persistDraft({ programType: "POINTS", requiredVisits: nextPts });
+              }}
+              className={cn(
+                "rounded-xl border p-3 text-right transition",
+                programType === "POINTS"
+                  ? "border-[#123E5C] bg-[#123E5C]/5 text-[#123E5C]"
+                  : "border-zinc-200 bg-white text-slate-700 hover:bg-zinc-50",
+              )}
+            >
+              <p className="text-xs font-bold">بنقاط بيجمعها العميل</p>
+              <p className="mt-0.5 text-[11px] text-slate-500">مناسب للملابس والأحذية والعطور والمطاعم</p>
+            </button>
+          </div>
+        </div>
+
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label htmlFor="demo-reward">المكافأة التي يحصل عليها العميل</Label>
@@ -232,24 +287,61 @@ export function PublicCardDesigner() {
             />
           </div>
 
-          <div className="space-y-1.5">
-            <Label htmlFor="demo-visits">عدد الزيارات المطلوبة ({requiredVisits})</Label>
-            <input
-              id="demo-visits"
-              type="range"
-              min={3}
-              max={12}
-              value={requiredVisits}
-              onChange={(e) => {
-                markStarted();
-                const n = Number(e.target.value);
-                setRequiredVisits(n);
-                setSimStamps((prev) => Math.min(prev, n));
-                persistDraft({ requiredVisits: n });
-              }}
-              className="w-full accent-indigo-600 mt-2"
-            />
-          </div>
+          {programType === "VISITS" ? (
+            <div className="space-y-1.5">
+              <Label htmlFor="demo-visits">عدد الزيارات المطلوبة ({requiredVisits})</Label>
+              <input
+                id="demo-visits"
+                type="range"
+                min={3}
+                max={12}
+                value={Math.min(12, Math.max(3, requiredVisits))}
+                onChange={(e) => {
+                  markStarted();
+                  const n = Number(e.target.value);
+                  setRequiredVisits(n);
+                  setSimStamps((prev) => Math.min(prev, n));
+                  persistDraft({ requiredVisits: n });
+                }}
+                className="w-full accent-indigo-600 mt-2"
+              />
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="demo-egp-per-pt">كل كام جنيه = نقطة</Label>
+                <Input
+                  id="demo-egp-per-pt"
+                  type="number"
+                  min={1}
+                  max={1000}
+                  value={egpPerPoint}
+                  onChange={(e) => {
+                    markStarted();
+                    const n = Math.max(1, Number(e.target.value) || 10);
+                    setEgpPerPoint(n);
+                    persistDraft({ egpPerPoint: n });
+                  }}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="demo-pts-req">نقاط المكافأة</Label>
+                <Input
+                  id="demo-pts-req"
+                  type="number"
+                  min={10}
+                  max={10000}
+                  value={requiredVisits}
+                  onChange={(e) => {
+                    markStarted();
+                    const n = Math.max(10, Number(e.target.value) || 100);
+                    setRequiredVisits(n);
+                    persistDraft({ requiredVisits: n });
+                  }}
+                />
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="space-y-2">
@@ -267,6 +359,10 @@ export function PublicCardDesigner() {
                     templateSlug: "minimal-coffee",
                     businessName,
                     category,
+                    programType,
+                    pointsEarningMode: "PER_PURCHASE",
+                    pointsPerUnit: 1,
+                    egpPerPoint,
                     logoDataUrl,
                     backgroundStart: p.bgStart,
                     backgroundEnd: p.bgEnd,
