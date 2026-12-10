@@ -20,6 +20,7 @@ import {
   type ChurnReasonCode,
 } from "@/lib/retention/renewal-engine";
 import { submitOptionalMerchantChurnReasonAction } from "@/actions/renewal";
+import { requestNextRenewalPlanChangeAction } from "@/actions/admin-pricing";
 import { Button } from "@/components/ui/button";
 import { Badge, Card } from "@/components/ui/card";
 import { Input, Label } from "@/components/ui/input";
@@ -36,6 +37,7 @@ export function MerchantSubscriptionClient({
   history,
   notifications,
   valueSummary,
+  availablePlans = [],
 }: {
   locale: AppLocale;
   plan: {
@@ -99,6 +101,14 @@ export function MerchantSubscriptionClient({
     returningCustomers: number;
     rewardsRedeemed30d: number;
   };
+  availablePlans?: Array<{
+    code: string;
+    name: string;
+    name_ar: string;
+    price_egp: number;
+    currency: string;
+    billing_period_months: number;
+  }>;
 }) {
   const router = useRouter();
   const isAr = locale === "ar";
@@ -115,6 +125,26 @@ export function MerchantSubscriptionClient({
   const [churnNotes, setChurnNotes] = React.useState("");
   const [churnSent, setChurnSent] = React.useState(false);
   const [refreshingStatus, setRefreshingStatus] = React.useState(false);
+  const [changingPlanCode, setChangingPlanCode] = React.useState<string | null>(null);
+  const [planChangeMsg, setPlanChangeMsg] = React.useState<string | null>(null);
+
+  async function handleRequestPlanChange(targetCode: string) {
+    setChangingPlanCode(targetCode);
+    setPlanChangeMsg(null);
+    setError(null);
+    const res = await requestNextRenewalPlanChangeAction(targetCode);
+    setChangingPlanCode(null);
+    if (!res.ok) {
+      setError(res.error);
+      return;
+    }
+    setPlanChangeMsg(
+      isAr
+        ? `تم تسجيل طلب تغيير الباقة إلى ${targetCode} للتجديد القادم (${res.targetPrice} جنيه).`
+        : `Scheduled plan change to ${targetCode} for next renewal (${res.targetPrice} EGP).`,
+    );
+    router.refresh();
+  }
 
   async function handleRefreshStatus() {
     setRefreshingStatus(true);
@@ -432,6 +462,73 @@ export function MerchantSubscriptionClient({
           </div>
         )}
       </Card>
+
+      {/* Available Plans for Upgrade / Downgrade */}
+      {availablePlans.length > 0 && (
+        <Card className="p-5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-bold text-[#142431]">
+                {isAr ? "الباقات المتاحة" : "Available Plans"}
+              </h3>
+              <p className="text-xs text-slate-500">
+                {isAr
+                  ? "الباقات الظاهرة هنا يتم التحكم بها مباشرة من الإدارة."
+                  : "Visible plans published by platform administration."}
+              </p>
+            </div>
+          </div>
+          {planChangeMsg && (
+            <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-2.5 text-xs font-semibold text-emerald-900">
+              {planChangeMsg}
+            </div>
+          )}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            {availablePlans.map((ap) => {
+              const isCurrent = ap.code === plan.code;
+              return (
+                <div
+                  key={ap.code}
+                  className={`rounded-xl border p-4 flex flex-col justify-between gap-3 ${
+                    isCurrent ? "border-[#123E5C] bg-[#123E5C]/5" : "border-zinc-200 bg-white"
+                  }`}
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-sm font-bold text-slate-900">
+                        {isAr ? ap.name_ar : ap.name}
+                      </p>
+                      {isCurrent && (
+                        <Badge variant="indigo">{isAr ? "باقتك الحالية" : "Current"}</Badge>
+                      )}
+                    </div>
+                    <p className="mt-1 text-lg font-bold text-[#142431] tabular-nums">
+                      {ap.price_egp} {isAr ? "ج.م / شهر" : `${ap.currency} / mo`}
+                    </p>
+                  </div>
+                  {!isCurrent && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={changingPlanCode === ap.code}
+                      onClick={() => handleRequestPlanChange(ap.code)}
+                    >
+                      {changingPlanCode === ap.code ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : ap.price_egp > plan.price_egp ? (
+                        isAr ? "طلب ترقية عند التجديد" : "Upgrade at Renewal"
+                      ) : (
+                        isAr ? "طلب تخفيض عند التجديد" : "Downgrade at Renewal"
+                      )}
+                    </Button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </Card>
+      )}
 
       {/* Renewal Form */}
       <div className="grid grid-cols-1 gap-6 md:grid-cols-2">

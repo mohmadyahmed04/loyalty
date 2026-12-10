@@ -103,11 +103,11 @@ export default async function PricingPage({
       )
       .order("sort_order", { ascending: true });
 
-    const { data } = isAdminPreview
+    const { data, error } = isAdminPreview
       ? await query.neq("code", "starter_trial")
       : await query.eq("is_active", true).eq("is_public", true);
 
-    if (data && data.length > 0) {
+    if (!error && data) {
       plans = data.map((p) => ({
         code: p.code,
         name: p.name,
@@ -119,7 +119,7 @@ export default async function PricingPage({
         billing_period_months: p.billing_period_months,
         features: Array.isArray(p.features) ? (p.features as string[]) : [],
         features_ar: Array.isArray(p.features_ar) ? (p.features_ar as string[]) : [],
-        status: p.is_public ? "PUBLISHED" : "DRAFT",
+        status: p.is_public && p.is_active ? "PUBLISHED" : "DRAFT",
       }));
     }
   } catch {
@@ -169,6 +169,18 @@ export default async function PricingPage({
         </section>
 
         {/* Section 2 — Pricing Cards */}
+        {plans.length === 0 ? (
+          <Card className="mx-auto max-w-lg p-8 text-center space-y-2">
+            <h2 className="text-base font-bold text-[#142431]">
+              {isAr ? "لا توجد باقات منشورة حالياً" : "No public plans are currently published"}
+            </h2>
+            <p className="text-xs text-slate-600">
+              {isAr
+                ? "يمكنك تصميم ومعاينة بطاقتك مجاناً الآن، أو التواصل معنا لتفعيل اشتراكك."
+                : "You can still design and preview your loyalty card for free."}
+            </p>
+          </Card>
+        ) : (
         <section
           className={`grid grid-cols-1 gap-6 ${
             plans.length >= 3
@@ -243,6 +255,7 @@ export default async function PricingPage({
             );
           })}
         </section>
+        )}
 
         {/* Section 3 — Business Outcome Comparison */}
         <section className="space-y-4">

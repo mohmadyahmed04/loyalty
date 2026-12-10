@@ -355,8 +355,9 @@ export async function adminUpsertPlanAction(input: unknown) {
     return { ok: false as const, error: parsed.error.issues[0]?.message || "Invalid plan input" };
   }
 
-  const supabase = await createSupabaseServerClient();
-  const { error } = await supabase.from("plans").upsert(
+  const admin = createSupabaseAdminClient();
+  const nextStatus = parsed.data.isActive && parsed.data.isPublic ? "PUBLISHED" : "DRAFT";
+  const { error } = await admin.from("plans").upsert(
     {
       code: parsed.data.code.toLowerCase(),
       name: parsed.data.name,
@@ -368,6 +369,7 @@ export async function adminUpsertPlanAction(input: unknown) {
       max_branches: parsed.data.maxBranches,
       is_active: parsed.data.isActive,
       is_public: parsed.data.isPublic,
+      status: nextStatus,
     },
     { onConflict: "code" },
   );
@@ -376,7 +378,7 @@ export async function adminUpsertPlanAction(input: unknown) {
     return { ok: false as const, error: error.message };
   }
 
-  await supabase.from("audit_logs").insert({
+  await admin.from("audit_logs").insert({
     actor_user_id: auth.user.id,
     actor_role: "PLATFORM_ADMIN",
     action: "ADMIN_PLAN_UPSERTED",
@@ -385,11 +387,16 @@ export async function adminUpsertPlanAction(input: unknown) {
       code: parsed.data.code,
       price_egp: parsed.data.priceEgp,
       max_loyalty_programs: parsed.data.maxLoyaltyPrograms,
+      is_active: parsed.data.isActive,
+      is_public: parsed.data.isPublic,
+      status: nextStatus,
     },
   });
 
+  revalidatePath("/");
   revalidatePath("/apply");
   revalidatePath("/pricing");
+  revalidatePath("/merchant/subscription");
   revalidateAdminPaths();
   return { ok: true as const };
 }

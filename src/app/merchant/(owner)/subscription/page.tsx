@@ -25,6 +25,7 @@ export default async function MerchantSubscriptionPage() {
     { count: visits30dCount },
     { count: returningCount },
     { count: redeemed30dCount },
+    { data: availablePlans },
   ] = await Promise.all([
     getMerchantEntitlements(auth),
     supabase
@@ -72,6 +73,12 @@ export default async function MerchantSubscriptionPage() {
       .eq("organization_id", orgId)
       .eq("status", "REDEEMED")
       .gte("redeemed_at", d30Iso),
+    admin
+      .from("plans")
+      .select("code, name, name_ar, price_egp, currency, billing_period_months")
+      .eq("is_active", true)
+      .eq("is_public", true)
+      .order("sort_order", { ascending: true }),
   ]);
 
   const rawPlan = sub?.plan;
@@ -115,6 +122,10 @@ export default async function MerchantSubscriptionPage() {
         returningCustomers: returningCount ?? 0,
         rewardsRedeemed30d: redeemed30dCount ?? 0,
       }}
+      availablePlans={(availablePlans || []).map((p) => ({
+        ...p,
+        price_egp: Number(p.price_egp),
+      }))}
     />
   );
 }

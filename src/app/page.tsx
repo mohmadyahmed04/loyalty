@@ -21,6 +21,8 @@ import {
   Utensils,
 } from "lucide-react";
 import { getAuthContext } from "@/lib/auth/session";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { BRAND_CONFIG } from "@/config/brand";
 import { getDictionary } from "@/lib/i18n/server";
 import { SiteHeader } from "@/components/layout/site-header";
 import { RecallLogo } from "@/components/brand/recall-logo";
@@ -50,8 +52,45 @@ export const metadata: Metadata = {
   },
 };
 
+export const dynamic = "force-dynamic";
+
 export default async function HomePage() {
   const [{ locale }, auth] = await Promise.all([getDictionary(), getAuthContext()]);
+
+  let publicPlans: Array<{
+    code: string;
+    name: string;
+    name_ar: string;
+    price_egp: number;
+    features_ar: string[];
+  }> = BRAND_CONFIG.plans.map((p) => ({
+    code: p.code,
+    name: p.name,
+    name_ar: p.nameAr,
+    price_egp: p.priceEgp,
+    features_ar: [...p.featuresAr],
+  }));
+
+  try {
+    const admin = createSupabaseAdminClient();
+    const { data, error } = await admin
+      .from("plans")
+      .select("code, name, name_ar, price_egp, features_ar")
+      .eq("is_active", true)
+      .eq("is_public", true)
+      .order("sort_order", { ascending: true });
+    if (!error && data) {
+      publicPlans = data.map((p) => ({
+        code: p.code,
+        name: p.name,
+        name_ar: p.name_ar,
+        price_egp: Number(p.price_egp),
+        features_ar: Array.isArray(p.features_ar) ? (p.features_ar as string[]) : [],
+      }));
+    }
+  } catch {
+    // Fallback to BRAND_CONFIG
+  }
 
   const problems = [
     {
@@ -436,7 +475,7 @@ export default async function HomePage() {
         <section id="pricing" className="border-y border-zinc-200/70 bg-white py-16">
           <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 space-y-8">
             <div className="text-center max-w-2xl mx-auto space-y-2">
-              <Badge variant="indigo">باقة الإطلاق — Starter</Badge>
+              <Badge variant="indigo">باقات Recall</Badge>
               <h2 className="text-2xl font-bold text-slate-900 sm:text-3xl">
                 اشتراك شهري بسيط لمحلك
               </h2>
@@ -445,39 +484,64 @@ export default async function HomePage() {
               </p>
             </div>
 
-            <Card className="mx-auto max-w-md p-6 sm:p-8 border-indigo-600 ring-1 ring-indigo-600/20 space-y-6">
-              <div>
-                <div className="flex items-center justify-between">
-                  <h3 className="text-lg font-bold text-slate-900">الباقة الأساسية (Starter)</h3>
-                  <Badge variant="indigo">٣٠٠ جنيه / شهر</Badge>
-                </div>
-                <div className="mt-4 flex items-baseline gap-2">
-                  <span className="text-4xl font-bold text-slate-900">٣٠٠ جنيه</span>
-                  <span className="text-xs text-slate-500">/ شهر ميلادي</span>
-                </div>
-              </div>
+            {publicPlans.length === 0 ? (
+              <Card className="mx-auto max-w-md p-6 text-center text-sm text-slate-600">
+                لا توجد باقات معروضة حالياً. يمكنك تصميم بطاقتك ومعاينتها مجاناً.
+              </Card>
+            ) : (
+              <div
+                className={`grid grid-cols-1 gap-6 ${
+                  publicPlans.length >= 3
+                    ? "md:grid-cols-3"
+                    : publicPlans.length === 2
+                      ? "md:grid-cols-2 max-w-4xl mx-auto"
+                      : "max-w-md mx-auto"
+                }`}
+              >
+                {publicPlans.map((plan) => (
+                  <Card
+                    key={plan.code}
+                    className="p-6 sm:p-8 border-indigo-600 ring-1 ring-indigo-600/20 flex flex-col justify-between space-y-6"
+                  >
+                    <div className="space-y-6">
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <h3 className="text-lg font-bold text-slate-900">{plan.name_ar}</h3>
+                          <Badge variant="indigo">{plan.price_egp} جنيه / شهر</Badge>
+                        </div>
+                        <div className="mt-4 flex items-baseline gap-2">
+                          <span className="text-4xl font-bold text-slate-900 tabular-nums">
+                            {plan.price_egp} جنيه
+                          </span>
+                          <span className="text-xs text-slate-500">/ شهر ميلادي</span>
+                        </div>
+                      </div>
 
-              <ul className="space-y-3 text-sm text-slate-700">
-                {[
-                  "برنامج ولاء نشط لمحلك (برنامج واحد)",
-                  "تصميم مخصص باسم المحل والشعار والألوان",
-                  "عدد غير محدود من بطاقات العملاء الفردية",
-                  "تسجيل العملاء بمسح رمز الـ QR بدون تطبيق",
-                  "تسجيل الزيارات من موبايل الموظف (الكاشير)",
-                  "إدارة واستبدال المكافآت ومنع التلاعب",
-                  "لوحة تحكم وتحليلات حقيقية من قاعدة البيانات",
-                ].map((feat) => (
-                  <li key={feat} className="flex items-start gap-2">
-                    <Check className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
-                    <span>{feat}</span>
-                  </li>
+                      <ul className="space-y-3 text-sm text-slate-700">
+                        {(plan.features_ar.length > 0
+                          ? plan.features_ar
+                          : [
+                              "برنامج ولاء نشط لمحلك",
+                              "تصميم مخصص باسم المحل والشعار والألوان",
+                              "تسجيل العملاء بمسح رمز الـ QR بدون تطبيق",
+                              "تسجيل الزيارات من موبايل الموظف (الكاشير)",
+                            ]
+                        ).map((feat) => (
+                          <li key={feat} className="flex items-start gap-2">
+                            <Check className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
+                            <span>{feat}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+
+                    <Button asChild variant="primary" size="lg" className="w-full">
+                      <Link href={`/signup?plan=${plan.code}`}>ابدأ الآن وأنشئ حساب محلك</Link>
+                    </Button>
+                  </Card>
                 ))}
-              </ul>
-
-              <Button asChild variant="primary" size="lg" className="w-full">
-                <Link href="/signup?plan=starter">ابدأ الآن وأنشئ حساب محلك</Link>
-              </Button>
-            </Card>
+              </div>
+            )}
           </div>
         </section>
 

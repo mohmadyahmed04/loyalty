@@ -44,8 +44,32 @@ export function AdminPlansClient({
   const [isActive, setIsActive] = React.useState(true);
   const [isPublic, setIsPublic] = React.useState(true);
   const [saving, setSaving] = React.useState(false);
+  const [togglingCode, setTogglingCode] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [savedOk, setSavedOk] = React.useState(false);
+
+  async function handleQuickTogglePublic(plan: AdminPlanRow) {
+    setTogglingCode(plan.code);
+    setError(null);
+    const nextPublic = !plan.is_public;
+    const res = await adminUpsertPlanAction({
+      code: plan.code,
+      name: plan.name,
+      nameAr: plan.name_ar,
+      priceEgp: plan.price_egp,
+      billingPeriodMonths: plan.billing_period_months,
+      maxLoyaltyPrograms: plan.max_loyalty_programs,
+      maxBranches: plan.max_branches,
+      isActive: nextPublic ? true : plan.is_active,
+      isPublic: nextPublic,
+    });
+    setTogglingCode(null);
+    if (!res.ok) {
+      setError(res.error);
+      return;
+    }
+    router.refresh();
+  }
 
   function loadIntoForm(plan: AdminPlanRow) {
     setCode(plan.code);
@@ -111,11 +135,20 @@ export function AdminPlansClient({
           {plans.map((p) => (
             <Card key={p.id} className="p-5 flex flex-wrap items-center justify-between gap-4">
               <div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <h2 className="font-bold text-slate-900">{isAr ? p.name_ar : p.name}</h2>
                   <span className="font-mono text-xs text-slate-500">({p.code})</span>
                   <Badge variant={p.is_active ? "success" : "neutral"}>
-                    {p.is_active ? (isAr ? "نشط" : "Active") : isAr ? "مخفي" : "Inactive"}
+                    {p.is_active ? (isAr ? "نشط" : "Active") : isAr ? "موقوف" : "Inactive"}
+                  </Badge>
+                  <Badge variant={p.is_public ? "indigo" : "warning"}>
+                    {p.is_public
+                      ? isAr
+                        ? "ظاهر للعملاء"
+                        : "Visible"
+                      : isAr
+                        ? "مخفي عن العملاء"
+                        : "Hidden"}
                   </Badge>
                 </div>
                 <p className="mt-1 text-xs text-slate-600">
@@ -124,9 +157,28 @@ export function AdminPlansClient({
                   <strong>{p.max_branches}</strong>
                 </p>
               </div>
-              <Button type="button" size="sm" variant="outline" onClick={() => loadIntoForm(p)}>
-                {isAr ? "تعديل" : "Edit"}
-              </Button>
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={p.is_public ? "outline" : "primary"}
+                  disabled={togglingCode === p.code}
+                  onClick={() => handleQuickTogglePublic(p)}
+                >
+                  {togglingCode === p.code ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : p.is_public ? (
+                    isAr ? "إخفاء" : "Hide"
+                  ) : isAr ? (
+                    "إظهار"
+                  ) : (
+                    "Show"
+                  )}
+                </Button>
+                <Button type="button" size="sm" variant="outline" onClick={() => loadIntoForm(p)}>
+                  {isAr ? "تعديل" : "Edit"}
+                </Button>
+              </div>
             </Card>
           ))}
         </div>

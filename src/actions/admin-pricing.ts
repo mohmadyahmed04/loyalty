@@ -83,8 +83,10 @@ export async function adminPublishOrArchivePlanAction(
   if (error) {
     return { ok: false as const, error: error.message };
   }
+  revalidatePath("/");
   revalidatePath("/admin/plans");
   revalidatePath("/pricing");
+  revalidatePath("/merchant/subscription");
   return { ok: true as const };
 }
 
