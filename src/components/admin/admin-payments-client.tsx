@@ -12,10 +12,13 @@ import {
   Mail,
   MessageSquareWarning,
   RefreshCw,
+  Trash2,
   XCircle,
 } from "lucide-react";
 import type { AppLocale } from "@/config/brand";
 import {
+  adminDeletePaymentAction,
+  adminDeletePaymentRequestAction,
   adminResendMerchantActivationEmailAction,
   adminRetryEmailNotificationAction,
   adminReviewPaymentRequestAction,
@@ -166,6 +169,44 @@ export function AdminPaymentsClient({
     } else {
       setNotice(isAr ? "تم إرسال إشعار البريد بنجاح." : "Notification email dispatched.");
     }
+    router.refresh();
+  }
+
+  async function handleDeleteRequest(reqId: string) {
+    if (
+      !window.confirm(
+        isAr ? "هل تريد حذف طلب الدفع هذا نهائياً؟" : "Permanently delete this payment request?",
+      )
+    ) {
+      return;
+    }
+    setBusyId(reqId);
+    setError(null);
+    setNotice(null);
+    const res = await adminDeletePaymentRequestAction(reqId);
+    setBusyId(null);
+    if (!res.ok) setError(res.error);
+    else setNotice(isAr ? "تم حذف طلب الدفع." : "Payment request deleted.");
+    router.refresh();
+  }
+
+  async function handleDeletePayment(paymentId: string) {
+    if (
+      !window.confirm(
+        isAr
+          ? "هل تريد حذف هذه الدفعة المؤكدة من سجل الإيرادات نهائياً؟"
+          : "Permanently delete this confirmed payment from revenue?",
+      )
+    ) {
+      return;
+    }
+    setBusyId(paymentId);
+    setError(null);
+    setNotice(null);
+    const res = await adminDeletePaymentAction(paymentId);
+    setBusyId(null);
+    if (!res.ok) setError(res.error);
+    else setNotice(isAr ? "تم حذف الدفعة من السجل." : "Confirmed payment deleted.");
     router.refresh();
   }
 
@@ -549,6 +590,20 @@ export function AdminPaymentsClient({
                   {req.rejection_reason || req.correction_note}
                 </p>
               )}
+
+              <div className="flex justify-end pt-1">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  className="text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+                  disabled={busyId === req.id}
+                  onClick={() => handleDeleteRequest(req.id)}
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span>{isAr ? "حذف الطلب" : "Delete Request"}</span>
+                </Button>
+              </div>
             </Card>
           ))
         )}
@@ -573,6 +628,7 @@ export function AdminPaymentsClient({
                   <th className="px-4 py-3 text-start">{isAr ? "رقم المرجع" : "Reference"}</th>
                   <th className="px-4 py-3 text-start">{isAr ? "تاريخ التحويل" : "Transfer Date"}</th>
                   <th className="px-4 py-3 text-start">{isAr ? "تاريخ التأكيد" : "Verified At"}</th>
+                  <th className="px-4 py-3 text-end">{isAr ? "إجراء" : "Action"}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-100">
@@ -592,6 +648,19 @@ export function AdminPaymentsClient({
                     </td>
                     <td className="px-4 py-3 text-xs text-slate-500">
                       {formatDateTime(p.paid_at, locale)}
+                    </td>
+                    <td className="px-4 py-3 text-end">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        className="text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+                        disabled={busyId === p.id}
+                        onClick={() => handleDeletePayment(p.id)}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        <span>{isAr ? "حذف" : "Delete"}</span>
+                      </Button>
                     </td>
                   </tr>
                 ))}

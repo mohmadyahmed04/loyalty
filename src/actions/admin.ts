@@ -628,3 +628,173 @@ export async function adminResendMerchantActivationEmailAction(paymentRequestId:
     error: emailRes.error,
   };
 }
+
+async function hardDeleteOrganizationByAdmin(
+  admin: ReturnType<typeof createSupabaseAdminClient>,
+  organizationId: string,
+) {
+  await admin
+    .from("subscriptions")
+    .update({ last_confirmed_payment_id: null })
+    .eq("organization_id", organizationId);
+  await admin.from("subscription_history").delete().eq("organization_id", organizationId);
+  await admin.from("payments").delete().eq("organization_id", organizationId);
+  await admin.from("payment_requests").delete().eq("organization_id", organizationId);
+  await admin.from("loyalty_ledger").delete().eq("organization_id", organizationId);
+  await admin.from("rewards").delete().eq("organization_id", organizationId);
+  await admin.from("visits").delete().eq("organization_id", organizationId);
+  await admin.from("loyalty_events").delete().eq("organization_id", organizationId);
+  await admin.from("digital_cards").delete().eq("organization_id", organizationId);
+  await admin.from("loyalty_accounts").delete().eq("organization_id", organizationId);
+  await admin.from("loyalty_programs").delete().eq("organization_id", organizationId);
+  await admin.from("customers").delete().eq("organization_id", organizationId);
+  await admin.from("subscriptions").delete().eq("organization_id", organizationId);
+  await admin.from("branches").delete().eq("organization_id", organizationId);
+  await admin.from("organization_memberships").delete().eq("organization_id", organizationId);
+  const { error } = await admin.from("organizations").delete().eq("id", organizationId);
+  return error;
+}
+
+export async function adminDeleteOrganizationAction(organizationId: string) {
+  const auth = await requirePlatformAdmin();
+  const parsed = z.string().uuid().safeParse(organizationId);
+  if (!parsed.success) {
+    return { ok: false as const, error: "Invalid organization ID." };
+  }
+
+  const admin = createSupabaseAdminClient();
+  const { data: org } = await admin
+    .from("organizations")
+    .select("id, name, slug")
+    .eq("id", parsed.data)
+    .maybeSingle();
+
+  if (!org) {
+    return { ok: false as const, error: "Organization not found." };
+  }
+
+  const delErr = await hardDeleteOrganizationByAdmin(admin, parsed.data);
+  if (delErr) {
+    return { ok: false as const, error: delErr.message };
+  }
+
+  await admin.from("audit_logs").insert({
+    actor_user_id: auth.user.id,
+    actor_role: "PLATFORM_ADMIN",
+    action: "ADMIN_DELETED_ORGANIZATION",
+    target_type: "organization",
+    target_id: parsed.data,
+    metadata: { name: org.name, slug: org.slug },
+  });
+
+  revalidateAdminPaths();
+  revalidatePath("/admin/revenue");
+  revalidatePath("/admin/merchants");
+  revalidatePath("/admin/organizations");
+  return { ok: true as const };
+}
+
+export async function adminPurgeE2ETestDataAction() {
+  const auth = await requirePlatformAdmin();
+  const admin = createSupabaseAdminClient();
+
+  const { data: testOrgs, error } = await admin
+    .from("organizations")
+    .select("id, slug")
+    .or("slug.ilike.e2e-cafe-%,name.ilike.E2E Cafe %");
+
+  if (error) {
+    return { ok: false as const, error: error.message };
+  }
+
+  let deletedCount = 0;
+  for (const org of testOrgs || []) {
+    const err = await hardDeleteOrganizationByAdmin(admin, org.id);
+    if (!err) deletedCount += 1;
+  }
+
+  // Also clean up orphan E2E auth users if any
+  const { data: testProfiles } = await admin
+    .from("profiles")
+    .select("user_id, email")
+    .ilike("email", "e2e.%@example.com");
+  for (const p of testProfiles || []) {
+    await admin.auth.admin.deleteUser(p.user_id).catch(() => {});
+  }
+
+  await admin.from("audit_logs").insert({
+    actor_user_id: auth.user.id,
+    actor_role: "PLATFORM_ADMIN",
+    action: "ADMIN_PURGED_E2E_TEST_DATA",
+    target_type: "system",
+    metadata: { deleted_orgs: deletedCount },
+  });
+
+  revalidateAdminPaths();
+  revalidatePath("/admin/revenue");
+  revalidatePath("/admin/merchants");
+  revalidatePath("/admin/organizations");
+  return { ok: true as const, deletedCount };
+}
+
+export async function adminDeletePaymentRequestAction(paymentRequestId: string) {
+  const auth = await requirePlatformAdmin();
+  const parsed = z.string().uuid().safeParse(paymentRequestId);
+  if (!parsed.success) {
+    return { ok: false as const, error: "Invalid payment request ID." };
+  }
+
+  const admin = createSupabaseAdminClient();
+  await admin.from("notification_jobs").delete().eq("payment_request_id", parsed.data);
+  await admin.from("notification_logs").delete().eq("payment_request_id", parsed.data);
+  const { error } = await admin.from("payment_requests").delete().eq("id", parsed.data);
+  if (error) {
+    return { ok: false as const, error: error.message };
+  }
+
+  await admin.from("audit_logs").insert({
+    actor_user_id: auth.user.id,
+    actor_role: "PLATFORM_ADMIN",
+    action: "ADMIN_DELETED_PAYMENT_REQUEST",
+    target_type: "payment_request",
+    target_id: parsed.data,
+  });
+
+  revalidateAdminPaths();
+  revalidatePath("/admin/payments");
+  revalidatePath("/admin/revenue");
+  return { ok: true as const };
+}
+
+export async function adminDeletePaymentAction(paymentId: string) {
+  const auth = await requirePlatformAdmin();
+  const parsed = z.string().uuid().safeParse(paymentId);
+  if (!parsed.success) {
+    return { ok: false as const, error: "Invalid payment ID." };
+  }
+
+  const admin = createSupabaseAdminClient();
+  await admin
+    .from("subscriptions")
+    .update({ last_confirmed_payment_id: null })
+    .eq("last_confirmed_payment_id", parsed.data);
+  await admin.from("subscription_history").delete().eq("payment_id", parsed.data);
+
+  const { error } = await admin.from("payments").delete().eq("id", parsed.data);
+  if (error) {
+    return { ok: false as const, error: error.message };
+  }
+
+  await admin.from("audit_logs").insert({
+    actor_user_id: auth.user.id,
+    actor_role: "PLATFORM_ADMIN",
+    action: "ADMIN_DELETED_PAYMENT",
+    target_type: "payment",
+    target_id: parsed.data,
+  });
+
+  revalidateAdminPaths();
+  revalidatePath("/admin/payments");
+  revalidatePath("/admin/revenue");
+  return { ok: true as const };
+}

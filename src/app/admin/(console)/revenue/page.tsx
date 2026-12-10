@@ -16,7 +16,7 @@ export default async function AdminRevenuePage() {
   const d7Iso = resolveRangeCutoffIso("7d") ?? "";
 
   const [
-    { data: orgs },
+    orgsResult,
     { data: subs },
     { data: payments },
     { data: history },
@@ -24,7 +24,19 @@ export default async function AdminRevenuePage() {
     { data: contacts },
     { data: changeRequests },
   ] = await Promise.all([
-    admin.from("organizations").select("id, is_test_account").is("deleted_at", null),
+    admin
+      .from("organizations")
+      .select("id, is_test_account")
+      .is("deleted_at", null)
+      .then(async (r) => {
+        if (r.error) {
+          const fallback = await admin.from("organizations").select("id").is("deleted_at", null);
+          return {
+            data: (fallback.data || []).map((o) => ({ id: o.id, is_test_account: false })),
+          };
+        }
+        return r;
+      }),
     admin
       .from("subscriptions")
       .select("organization_id, plan_code, status, is_complimentary, starts_at, current_period_ends_at, plan:plans(price_egp, billing_period_months)"),
@@ -46,7 +58,8 @@ export default async function AdminRevenuePage() {
       .then((r) => r, () => ({ data: [] as { change_type: string; status: string }[] })),
   ]);
 
-  const prodOrgIds = new Set((orgs || []).filter((o) => !o.is_test_account).map((o) => o.id));
+  const orgs = orgsResult.data || [];
+  const prodOrgIds = new Set(orgs.filter((o) => !o.is_test_account).map((o) => o.id));
   const pendingOrgSet = new Set((pendingRenewals || []).map((p) => p.organization_id));
 
   const subSnapshots = (subs || [])
@@ -68,12 +81,14 @@ export default async function AdminRevenuePage() {
 
   const revenue = computeRevenueAndCohortAnalytics({
     subscriptions: subSnapshots,
-    payments: (payments || []).map((p) => ({
-      id: p.id,
-      organizationId: p.organization_id,
-      amount: Number(p.amount ?? 0),
-      paidAt: p.paid_at,
-    })),
+    payments: (payments || [])
+      .filter((p) => !p.organization_id || prodOrgIds.has(p.organization_id))
+      .map((p) => ({
+        id: p.id,
+        organizationId: p.organization_id,
+        amount: Number(p.amount ?? 0),
+        paidAt: p.paid_at,
+      })),
     history: (history || []).map((h) => ({
       organizationId: h.organization_id,
       eventType: h.event_type,

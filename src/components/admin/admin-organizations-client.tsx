@@ -5,7 +5,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { AppLocale } from "@/config/brand";
 import {
+  adminDeleteOrganizationAction,
   adminGrantComplimentarySubscriptionAction,
+  adminPurgeE2ETestDataAction,
   adminSetOrganizationStatusAction,
   adminSuspendOrRestoreSubscriptionAction,
 } from "@/actions/admin";
@@ -56,6 +58,51 @@ export function AdminOrganizationsClient({
   const [compOrgId, setCompOrgId] = React.useState<string | null>(null);
   const [compReason, setCompReason] = React.useState("");
   const [compDays, setCompDays] = React.useState("14");
+  const [purging, setPurging] = React.useState(false);
+
+  const hasE2EOrgs = React.useMemo(
+    () => organizations.some((o) => o.slug.startsWith("e2e-cafe-") || o.name.startsWith("E2E Cafe ")),
+    [organizations],
+  );
+
+  async function handleDeleteOrg(org: OrgRow) {
+    const ok = window.confirm(
+      isAr
+        ? `هل أنت متأكد من حذف المتجر "${org.name}" وكل مدفوعاته وبياناته نهائياً؟`
+        : `Permanently delete merchant "${org.name}" and all its payments/records?`,
+    );
+    if (!ok) return;
+    setBusyId(org.id);
+    setError(null);
+    setNotice(null);
+    const res = await adminDeleteOrganizationAction(org.id);
+    setBusyId(null);
+    if (!res.ok) setError(res.error);
+    else setNotice(isAr ? `تم حذف "${org.name}" بنجاح.` : `Deleted "${org.name}".`);
+    router.refresh();
+  }
+
+  async function handlePurgeE2E() {
+    const ok = window.confirm(
+      isAr
+        ? "هل تريد حذف جميع متاجر ومدفوعات الاختبار الوهمية (E2E Cafe) فقط مع الإبقاء على التجار الحقيقيين؟"
+        : "Delete all E2E test merchants and their test payments while preserving real merchants?",
+    );
+    if (!ok) return;
+    setPurging(true);
+    setError(null);
+    setNotice(null);
+    const res = await adminPurgeE2ETestDataAction();
+    setPurging(false);
+    if (!res.ok) setError(res.error);
+    else
+      setNotice(
+        isAr
+          ? `تم حذف ${res.deletedCount} حساب اختبار وهمي بنجاح.`
+          : `Purged ${res.deletedCount} E2E test account(s).`,
+      );
+    router.refresh();
+  }
 
   const filtered = React.useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -165,11 +212,30 @@ export function AdminOrganizationsClient({
               : "Manage merchant accounts, subscription states, usage counts, and manual admin overrides."}
           </p>
         </div>
-        <Button asChild variant="outline" size="sm">
-          <Link href="/admin/payments">
-            {isAr ? "مراجعة طلبات الدفع" : "Review Payment Requests"}
-          </Link>
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {hasE2EOrgs && (
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              disabled={purging}
+              onClick={handlePurgeE2E}
+            >
+              {purging
+                ? isAr
+                  ? "جارٍ التنظيف..."
+                  : "Purging..."
+                : isAr
+                  ? "حذف حسابات الاختبار الوهمية (E2E)"
+                  : "Purge E2E Test Accounts"}
+            </Button>
+          )}
+          <Button asChild variant="outline" size="sm">
+            <Link href="/admin/payments">
+              {isAr ? "مراجعة طلبات الدفع" : "Review Payment Requests"}
+            </Link>
+          </Button>
+        </div>
       </div>
 
       {error && (
@@ -346,6 +412,15 @@ export function AdminOrganizationsClient({
                         : isAr
                           ? "تفعيل الحساب"
                           : "Restore Acct"}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+                      disabled={busyId === org.id}
+                      onClick={() => handleDeleteOrg(org)}
+                    >
+                      {isAr ? "حذف" : "Delete"}
                     </Button>
                   </div>
                 </td>
