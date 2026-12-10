@@ -53,6 +53,7 @@ import {
   publishProgramAction,
   saveProgramDraftAction,
 } from "@/actions/merchant";
+import { prepareLogoUploadFile } from "@/lib/loyalty/client-image-upload";
 import { LoyaltyCardPreview } from "@/components/loyalty/loyalty-card-preview";
 import { STAMP_ICON_LABELS, StampIcon } from "@/components/loyalty/stamp-icon";
 import { Button } from "@/components/ui/button";
@@ -293,8 +294,9 @@ export function CardStudio({
     setUploadingAsset(true);
     setSaveError(null);
     try {
+      const optimized = await prepareLogoUploadFile(file, kind === "background" ? 1400 : 1024);
       const formData = new FormData();
-      formData.append("file", file);
+      formData.append("file", optimized);
       formData.append("kind", kind);
       formData.append("organizationId", organization.id);
 

@@ -5,43 +5,38 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getAuthContext } from "@/lib/auth/session";
 
 const MAX_BYTES = 2 * 1024 * 1024; // 2 MB
-const ALLOWED_MIME_EXT: Record<string, string> = {
-  "image/png": "png",
-  "image/jpeg": "jpg",
-  "image/webp": "webp",
-  "image/svg+xml": "svg",
-};
 
-function hasValidImageMagic(buf: Uint8Array, mime: string): boolean {
-  if (buf.length < 4) return false;
-  if (mime === "image/png") {
-    return buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47;
+function detectImageTypeFromMagic(
+  buf: Uint8Array,
+  declaredMime: string,
+): { mime: string; ext: string } | null {
+  if (buf.length < 4) return null;
+  if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) {
+    return { mime: "image/png", ext: "png" };
   }
-  if (mime === "image/jpeg") {
-    return buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
+    return { mime: "image/jpeg", ext: "jpg" };
   }
-  if (mime === "image/webp") {
-    return (
-      buf.length >= 12 &&
-      buf[0] === 0x52 &&
-      buf[1] === 0x49 &&
-      buf[2] === 0x46 &&
-      buf[3] === 0x46 &&
-      buf[8] === 0x57 &&
-      buf[9] === 0x45 &&
-      buf[10] === 0x42 &&
-      buf[11] === 0x50
-    );
+  if (
+    buf.length >= 12 &&
+    buf[0] === 0x52 &&
+    buf[1] === 0x49 &&
+    buf[2] === 0x46 &&
+    buf[3] === 0x46 &&
+    buf[8] === 0x57 &&
+    buf[9] === 0x45 &&
+    buf[10] === 0x42 &&
+    buf[11] === 0x50
+  ) {
+    return { mime: "image/webp", ext: "webp" };
   }
-  if (mime === "image/svg+xml") {
+  if (declaredMime === "image/svg+xml" || declaredMime === "text/xml" || declaredMime === "") {
     const head = Buffer.from(buf.slice(0, 512)).toString("utf8").toLowerCase();
-    // Reject embedded scripts inside SVG uploads
-    if (head.includes("<script") || head.includes("onload=") || head.includes("onerror=")) {
-      return false;
+    if (head.includes("<svg") && !head.includes("<script") && !head.includes("onload=") && !head.includes("onerror=")) {
+      return { mime: "image/svg+xml", ext: "svg" };
     }
-    return head.includes("<svg");
   }
-  return false;
+  return null;
 }
 
 export async function POST(request: Request) {
@@ -60,25 +55,19 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "No image file provided" }, { status: 400 });
     }
 
-    const ext = ALLOWED_MIME_EXT[file.type];
-    if (!ext) {
-      return NextResponse.json(
-        { error: "Unsupported file format. Upload PNG, JPEG, WebP, or safe SVG." },
-        { status: 400 },
-      );
-    }
-
     if (file.size <= 0 || file.size > MAX_BYTES) {
-      return NextResponse.json({ error: "File size must be under 2 MB" }, { status: 400 });
+      return NextResponse.json({ error: "حجم الصورة يجب أن يكون أقل من 2 ميجابايت (File must be under 2 MB)" }, { status: 400 });
     }
 
     const bytes = new Uint8Array(await file.arrayBuffer());
-    if (!hasValidImageMagic(bytes, file.type)) {
+    const detected = detectImageTypeFromMagic(bytes, file.type);
+    if (!detected) {
       return NextResponse.json(
-        { error: "Uploaded file content does not match declared image type" },
+        { error: "صيغة الصورة غير مدعومة. يرجى رفع PNG أو JPG أو WebP أو SVG." },
         { status: 400 },
       );
     }
+    const { mime: safeMime, ext } = detected;
 
     // Determine folder scope: either verified owner orgId or user staging folder during step 1 onboarding
     let folder = `pending-${auth.user.id}`;
@@ -94,7 +83,7 @@ export async function POST(request: Request) {
     const { error: uploadError } = await admin.storage
       .from("merchant-assets")
       .upload(storagePath, bytes, {
-        contentType: file.type,
+        contentType: safeMime,
         upsert: false,
       });
 

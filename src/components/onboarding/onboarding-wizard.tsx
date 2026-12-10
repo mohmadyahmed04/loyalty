@@ -19,6 +19,7 @@ import {
 } from "@/lib/loyalty/activation-guidance";
 import { createOrganizationAction, createProgramDraftAction } from "@/actions/merchant";
 import { clearPublicCardDraft, loadPublicCardDraft } from "@/lib/loyalty/draft-storage";
+import { prepareLogoUploadFile } from "@/lib/loyalty/client-image-upload";
 import { TemplateGallery } from "@/components/templates/template-gallery";
 import { CardStudio } from "@/components/studio/card-studio";
 import { Button } from "@/components/ui/button";
@@ -167,8 +168,9 @@ export function OnboardingWizard({
     setUploadingLogo(true);
     setError(null);
     try {
+      const optimized = await prepareLogoUploadFile(file);
       const fd = new FormData();
-      fd.append("file", file);
+      fd.append("file", optimized);
       fd.append("kind", "logo");
       const res = await fetch("/api/upload/logo", { method: "POST", body: fd });
       const data = await res.json();

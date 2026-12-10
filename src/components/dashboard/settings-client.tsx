@@ -7,6 +7,7 @@ import type { AppLocale } from "@/config/brand";
 import { BUSINESS_CATEGORIES, type BusinessCategory } from "@/lib/loyalty/types";
 import { CATEGORY_LABELS } from "@/lib/loyalty/templates";
 import { createBranchAction, updateOrganizationSettingsAction } from "@/actions/merchant";
+import { prepareLogoUploadFile } from "@/lib/loyalty/client-image-upload";
 import { Button } from "@/components/ui/button";
 import { Badge, Card } from "@/components/ui/card";
 import { Input, Label } from "@/components/ui/input";
@@ -53,8 +54,9 @@ export function SettingsClient({ locale, organization, branches }: SettingsClien
   const [addingBranch, setAddingBranch] = React.useState(false);
 
   async function handleLogoUpload(file: File) {
+    const optimized = await prepareLogoUploadFile(file);
     const fd = new FormData();
-    fd.append("file", file);
+    fd.append("file", optimized);
     fd.append("kind", "logo");
     fd.append("organizationId", organization.id);
     const res = await fetch("/api/upload/logo", { method: "POST", body: fd });
