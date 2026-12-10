@@ -12,6 +12,7 @@ const registerSchema = z.object({
   fullName: z.string().trim().min(2, "Full name is required").max(120),
   businessName: z.string().trim().min(2, "Business name is required").max(120),
   category: z.enum(BUSINESS_CATEGORIES).default("retail_store"),
+  planCode: z.string().trim().min(2).max(40).optional(),
   email: z.string().trim().email("Valid email address is required").max(160),
   phone: z.string().trim().min(7, "Phone number is required").max(32),
   password: z.string().min(8, "Password must be at least 8 characters").max(128),
@@ -129,11 +130,18 @@ export async function POST(request: Request) {
       candidateSlug = `${baseSlug}-${Math.random().toString(36).slice(2, 6)}`;
     }
 
-    const { data: starterPlan } = await admin
+    const requestedPlanCode = parsed.data.planCode?.toLowerCase() || "starter";
+    const { data: selectedPlan } = await admin
       .from("plans")
-      .select("id")
-      .eq("code", "starter")
+      .select("id, code")
+      .eq("code", requestedPlanCode)
+      .eq("is_active", true)
+      .eq("is_public", true)
       .maybeSingle();
+
+    const { data: fallbackStarterPlan } = selectedPlan
+      ? { data: selectedPlan }
+      : await admin.from("plans").select("id, code").eq("code", "starter").maybeSingle();
 
     const { data: orgRow, error: orgErr } = await admin
       .from("organizations")
@@ -177,8 +185,8 @@ export async function POST(request: Request) {
 
     const { error: subErr } = await admin.from("subscriptions").insert({
       organization_id: orgRow.id,
-      plan_id: starterPlan?.id ?? null,
-      plan_code: "starter",
+      plan_id: fallbackStarterPlan?.id ?? null,
+      plan_code: fallbackStarterPlan?.code ?? "starter",
       status: "UNPAID",
       starts_at: null,
       current_period_starts_at: null,

@@ -129,9 +129,9 @@ export async function adminUpdateSubscriptionAction(input: {
 
 export async function adminToggleTemplateActiveAction(templateId: string, isActive: boolean) {
   const auth = await requirePlatformAdmin();
-  const supabase = await createSupabaseServerClient();
+  const admin = createSupabaseAdminClient();
 
-  const { error } = await supabase
+  const { error } = await admin
     .from("card_templates")
     .update({ is_active: isActive })
     .eq("id", templateId);
@@ -140,7 +140,7 @@ export async function adminToggleTemplateActiveAction(templateId: string, isActi
     return { ok: false as const, error: error.message };
   }
 
-  await supabase.from("audit_logs").insert({
+  await admin.from("audit_logs").insert({
     actor_user_id: auth.user.id,
     actor_role: "PLATFORM_ADMIN",
     action: "ADMIN_TEMPLATE_VISIBILITY_UPDATED",
