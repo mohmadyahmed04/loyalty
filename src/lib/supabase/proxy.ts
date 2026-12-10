@@ -36,9 +36,12 @@ export async function updateSession(request: NextRequest) {
   } = await supabase.auth.getUser();
 
   const pathname = request.nextUrl.pathname;
-  const requiresAuth = AUTH_PROTECTED_PREFIXES.some(
-    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
-  );
+  const isPublicAuthPage = pathname === "/admin/login";
+  const requiresAuth =
+    !isPublicAuthPage &&
+    AUTH_PROTECTED_PREFIXES.some(
+      (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+    );
 
   if (requiresAuth && !user) {
     const loginUrl = request.nextUrl.clone();

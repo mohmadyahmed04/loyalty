@@ -90,14 +90,15 @@ export default async function AdminLayout({
           </div>
         </div>
 
-        <nav className="mx-auto mt-3.5 flex max-w-7xl flex-wrap items-center gap-1.5">
+        <nav className="mx-auto mt-3.5 flex max-w-7xl flex-nowrap overflow-x-auto pb-1 md:flex-wrap md:overflow-visible items-center gap-1.5">
           {links.map((item) => {
             const Icon = item.icon;
             return (
               <Link
                 key={item.href}
                 href={item.href}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-[#123E5C]/60 px-2.5 py-1.5 text-xs font-medium text-slate-100 hover:bg-[#123E5C] hover:border-[#E4AD45]/40 transition-colors"
+                prefetch={false}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-white/10 bg-[#123E5C]/60 px-2.5 py-1.5 text-xs font-medium text-slate-100 hover:bg-[#123E5C] hover:border-[#E4AD45]/40 transition-colors"
               >
                 <Icon className="h-3.5 w-3.5 text-[#E4AD45]" />
                 <span>{item.label}</span>
