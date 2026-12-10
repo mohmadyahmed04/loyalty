@@ -294,9 +294,9 @@ export default async function MerchantOverviewPage({
                 </Link>
               </Button>
               <Button asChild variant="primary" size="sm" className="min-h-[40px]">
-                <Link href="/merchant/cards">
+                <Link href="/merchant/qr-studio">
                   <QrCode className="h-4 w-4" />
-                  <span>{isAr ? "QR التسجيل" : "Enrollment QR"}</span>
+                  <span>{isAr ? "QR التسجيل" : "Smart QR"}</span>
                 </Link>
               </Button>
             </div>

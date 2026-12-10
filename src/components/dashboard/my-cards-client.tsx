@@ -208,6 +208,12 @@ export function MyCardsClient({
                     </Link>
                   </Button>
 
+                  <Button asChild variant="outline" size="sm">
+                    <Link href="/merchant/qr-studio">
+                      <span>{isAr ? "استوديو QR الذكي" : "Smart QR Studio"}</span>
+                    </Link>
+                  </Button>
+
                   <Button
                     type="button"
                     variant="outline"

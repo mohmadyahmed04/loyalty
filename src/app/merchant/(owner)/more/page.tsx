@@ -67,8 +67,8 @@ export default async function MerchantMorePage() {
           icon: Award,
         },
         {
-          href: "/merchant/cards",
-          label: isAr ? "QR تسجيل العملاء" : "Customer Enrollment QR",
+          href: "/merchant/qr-studio",
+          label: isAr ? "دعوة العملاء وQR الذكي" : "Customer Invite & Smart QR",
           icon: QrCode,
         },
       ],
