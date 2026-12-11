@@ -152,9 +152,11 @@ export function SmartQrStudio({
   const [actionState, setActionState] = React.useState<"idle" | "preparing" | "ready" | "error">("idle");
   const [actionMessage, setActionMessage] = React.useState<string | null>(null);
   const [fallbackAssetUrl, setFallbackAssetUrl] = React.useState<string | null>(null);
+  const [printImageUrl, setPrintImageUrl] = React.useState<string | null>(null);
   const [scanStatus, setScanStatus] = React.useState<"checking" | "verified" | "needs_fix" | "error">("checking");
 
   const actionBusyRef = React.useRef(false);
+  const printImgRef = React.useRef<HTMLImageElement | null>(null);
 
   React.useEffect(() => {
     let cancelled = false;
@@ -243,6 +245,14 @@ export function SmartQrStudio({
       }
     };
   }, [fallbackAssetUrl]);
+
+  React.useEffect(() => {
+    return () => {
+      if (printImageUrl) {
+        URL.revokeObjectURL(printImageUrl);
+      }
+    };
+  }, [printImageUrl]);
 
   const activeTemplate =
     QR_TEMPLATES.find((t) => t.id === templateId) ?? QR_TEMPLATES[0];
@@ -521,7 +531,6 @@ export function SmartQrStudio({
     setActionMessage(isAr ? "جاري تجهيز التصميم للطباعة..." : "Preparing print layout...");
 
     try {
-      const { printPosterBlobInIsolation } = await import("@/lib/qr/poster-renderer");
       const { blob, verifiedComposite } = await generateVerifiedPosterBlob(previewFormat);
       if (!verifiedComposite) {
         setActionState("error");
@@ -533,27 +542,44 @@ export function SmartQrStudio({
         return;
       }
 
-      const printRes = await printPosterBlobInIsolation(
-        blob,
-        previewFormat,
-        `${organization.name} — Recall QR`,
-      );
-      if (!printRes.ok && printRes.fallbackUrl) {
-        setFallbackAssetUrl(printRes.fallbackUrl);
-        setActionState("error");
-        setActionMessage(
-          isAr
-            ? "الطباعة المباشرة غير مدعومة في هذا المتصفح. افتح الصورة للطباعة أو الحفظ."
-            : "Direct print is unavailable in this browser. Open the image to print or save.",
-        );
-        return;
-      }
+      const objUrl = URL.createObjectURL(blob);
+      setPrintImageUrl(objUrl);
+      setFallbackAssetUrl(objUrl);
+
+      // Wait for React to mount #recall-print-sheet image and decode it before invoking print
+      await new Promise<void>((resolve) => {
+        window.requestAnimationFrame(() => {
+          window.requestAnimationFrame(async () => {
+            try {
+              const imgEl = printImgRef.current;
+              if (imgEl && typeof imgEl.decode === "function") {
+                await imgEl.decode().catch(() => {});
+              }
+            } finally {
+              resolve();
+            }
+          });
+        });
+      });
+
+      window.print();
       setActionState("ready");
-      setActionMessage(isAr ? "التصميم جاهز" : "Ready to print");
-    } catch {
-      setActionState("error");
       setActionMessage(
-        isAr ? "تعذر تجهيز الملف، حاول مرة أخرى." : "Could not prepare print file, please try again.",
+        isAr
+          ? "التصميم جاهز للطباعة (ولو لم تفتح نافذة الطباعة اضغط «فتح الصورة»)."
+          : "Ready to print (or tap Open Image if print dialog did not open).",
+      );
+    } catch (err) {
+      setActionState("error");
+      const msg = err instanceof Error ? err.message : "";
+      setActionMessage(
+        msg === "QR_VERIFICATION_FAILED"
+          ? isAr
+            ? "التصميم يحتاج تعديل عشان الكود يتقري بشكل صحيح."
+            : "Design needs adjustment so the QR can be decoded."
+          : isAr
+            ? "تعذر تجهيز الملف، حاول مرة أخرى."
+            : "Could not prepare print file, please try again.",
       );
     } finally {
       actionBusyRef.current = false;
@@ -596,7 +622,23 @@ export function SmartQrStudio({
     )?.id ?? "soft";
 
   return (
-    <div className="mx-auto max-w-4xl space-y-5 overflow-x-hidden">
+    <>
+      {printImageUrl && (
+        <div
+          id="recall-print-sheet"
+          className="hidden print:flex fixed inset-0 z-[9999] items-center justify-center bg-white p-4"
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            ref={printImgRef}
+            src={printImageUrl}
+            alt={`${organization.name} QR`}
+            className="max-h-[96vh] max-w-full w-auto h-auto object-contain"
+          />
+        </div>
+      )}
+
+      <div className="no-print mx-auto max-w-4xl space-y-5 overflow-x-hidden">
       {/* 1. Compact Header */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
@@ -1097,6 +1139,7 @@ export function SmartQrStudio({
           </div>
         )}
       </Card>
-    </div>
+      </div>
+    </>
   );
 }

@@ -36,6 +36,7 @@ export function PublishSuccessView({
   programName,
   rewardTitle,
   enrollmentUrl,
+  publicSlug,
   versionNumber,
   logoUrl,
   accentColor = "#4F46E5",
@@ -80,23 +81,24 @@ export function PublishSuccessView({
     setTimeout(() => setCopied(false), 2000);
   }
 
-  function downloadPng() {
+  const safeFileSlug =
+    publicSlug ||
+    programName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") ||
+    "recall-loyalty";
+
+  async function downloadPng() {
     if (!qrPngUrl) return;
-    const a = document.createElement("a");
-    a.href = qrPngUrl;
-    a.download = `${programName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-qr.png`;
-    a.click();
+    const { downloadOrShareBlob } = await import("@/lib/qr/poster-renderer");
+    const res = await fetch(qrPngUrl);
+    const blob = await res.blob();
+    await downloadOrShareBlob(blob, `${safeFileSlug}-qr.png`, businessName);
   }
 
-  function downloadSvg() {
+  async function downloadSvg() {
     if (!qrSvg) return;
+    const { downloadOrShareBlob } = await import("@/lib/qr/poster-renderer");
     const blob = new Blob([qrSvg], { type: "image/svg+xml;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${programName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-qr.svg`;
-    a.click();
-    URL.revokeObjectURL(url);
+    await downloadOrShareBlob(blob, `${safeFileSlug}-qr.svg`, businessName);
   }
 
   return (

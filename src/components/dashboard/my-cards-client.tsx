@@ -63,21 +63,16 @@ export function MyCardsClient({
 
   async function downloadQr(slug: string, format: "png" | "svg") {
     const url = `${appBaseUrl}/join/${slug}`;
+    const { downloadOrShareBlob } = await import("@/lib/qr/poster-renderer");
     if (format === "png") {
       const dataUrl = await QRCode.toDataURL(url, { width: 1024, margin: 2 });
-      const a = document.createElement("a");
-      a.href = dataUrl;
-      a.download = `${slug}-qr.png`;
-      a.click();
+      const res = await fetch(dataUrl);
+      const blob = await res.blob();
+      await downloadOrShareBlob(blob, `${slug}-qr.png`, slug);
     } else {
       const svg = await QRCode.toString(url, { type: "svg", margin: 2 });
       const blob = new Blob([svg], { type: "image/svg+xml;charset=utf-8" });
-      const objUrl = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = objUrl;
-      a.download = `${slug}-qr.svg`;
-      a.click();
-      URL.revokeObjectURL(objUrl);
+      await downloadOrShareBlob(blob, `${slug}-qr.svg`, slug);
     }
   }
 

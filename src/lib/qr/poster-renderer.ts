@@ -73,7 +73,9 @@ function drawWrappedCenteredText(
 
 async function loadImage(src: string): Promise<HTMLImageElement> {
   const img = new Image();
-  img.crossOrigin = "anonymous";
+  if (!src.startsWith("blob:") && !src.startsWith("data:")) {
+    img.crossOrigin = "anonymous";
+  }
   await new Promise<void>((resolve, reject) => {
     img.onload = () => resolve();
     img.onerror = () => reject(new Error("Image load failed"));
@@ -226,8 +228,20 @@ export async function renderPosterToPngBlob(params: PosterRenderParams): Promise
   ctx.fill();
   ctx.drawImage(qrCanvas, bx + qrPad, by + qrPad, qrDrawSize, qrDrawSize);
 
-  // Verify QR inside the final composite poster canvas!
-  const compositeCheck = validateCompositeQrCanvas(canvas, params.enrollmentUrl);
+  // Verify QR inside the final composite poster canvas by cropping the QR box region
+  let compositeOk = true;
+  try {
+    const verifyCanvas = document.createElement("canvas");
+    verifyCanvas.width = boxSize;
+    verifyCanvas.height = boxSize;
+    const vctx = verifyCanvas.getContext("2d");
+    if (vctx) {
+      vctx.drawImage(canvas, bx, by, boxSize, boxSize, 0, 0, boxSize, boxSize);
+      compositeOk = validateCompositeQrCanvas(verifyCanvas, params.enrollmentUrl).ok;
+    }
+  } catch {
+    compositeOk = qrCheck.ok;
+  }
 
   // 8. CTA Pill
   const pillW = Math.round(W * 0.62);
@@ -259,7 +273,7 @@ export async function renderPosterToPngBlob(params: PosterRenderParams): Promise
     blob,
     width: W,
     height: H,
-    verifiedComposite: compositeCheck.ok,
+    verifiedComposite: compositeOk,
   };
 }
 
@@ -290,6 +304,22 @@ export function triggerBlobDownload(blob: Blob, filename: string): void {
   a.click();
   document.body.removeChild(a);
   window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+export async function downloadOrShareBlob(
+  blob: Blob,
+  filename: string,
+  title: string,
+): Promise<{ method: "share" | "download"; fallbackUrl: string }> {
+  const fallbackUrl = URL.createObjectURL(blob);
+  if (isLikelyIosOrInAppBrowser()) {
+    const shared = await shareImageFileIfSupported(blob, filename, title);
+    if (shared) {
+      return { method: "share", fallbackUrl };
+    }
+  }
+  triggerBlobDownload(blob, filename);
+  return { method: "download", fallbackUrl };
 }
 
 export async function shareImageFileIfSupported(
