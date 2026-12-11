@@ -1,7 +1,8 @@
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { requireMerchantOwner } from "@/lib/auth/session";
 import { getRequestLocale } from "@/lib/i18n/server";
-import { Button } from "@/components/ui/button";
+import { formatLocalizedLedgerEntryType } from "@/lib/loyalty/localization";
+import { VisitsFilterBar } from "@/components/merchant/visits-filter-bar";
 import { Badge, Card } from "@/components/ui/card";
 import { computeCutoffIso, formatDateTime } from "@/lib/utils";
 
@@ -26,24 +27,6 @@ export default async function MerchantVisitsPage({
   const supabase = await createSupabaseServerClient();
   const orgId = auth.membership.organizationId;
 
-  const [{ data: branches }, { data: staffMembers }] = await Promise.all([
-    supabase.from("branches").select("id, name").eq("organization_id", orgId),
-    supabase
-      .from("organization_memberships")
-      .select("user_id, role")
-      .eq("organization_id", orgId),
-  ]);
-
-  const userIds = (staffMembers || []).map((m) => m.user_id);
-  const { data: profiles } =
-    userIds.length > 0
-      ? await supabase.from("profiles").select("user_id, full_name, email").in("user_id", userIds)
-      : { data: [] };
-
-  const profileMap = new Map(
-    (profiles || []).map((p) => [p.user_id, p.full_name || p.email || p.user_id.slice(0, 8)]),
-  );
-
   let query = supabase
     .from("loyalty_ledger")
     .select(
@@ -67,7 +50,26 @@ export default async function MerchantVisitsPage({
     query = query.gte("created_at", cutoff);
   }
 
-  const { data: rows } = await query;
+  const [{ data: branches }, { data: staffMembers }, { data: rows }] = await Promise.all([
+    supabase.from("branches").select("id, name").eq("organization_id", orgId),
+    supabase.from("organization_memberships").select("user_id, role").eq("organization_id", orgId),
+    query,
+  ]);
+
+  const userIds = Array.from(new Set((staffMembers || []).map((m) => m.user_id)));
+  const { data: profiles } =
+    userIds.length > 0
+      ? await supabase.from("profiles").select("user_id, full_name, email").in("user_id", userIds)
+      : { data: [] };
+
+  const profileMap = new Map(
+    (profiles || []).map((p) => [p.user_id, p.full_name || p.email || p.user_id.slice(0, 8)]),
+  );
+
+  const staffOptions = userIds.map((uid) => ({
+    id: uid,
+    label: profileMap.get(uid) || uid.slice(0, 8),
+  }));
 
   return (
     <div className="space-y-6">
@@ -82,63 +84,67 @@ export default async function MerchantVisitsPage({
         </p>
       </div>
 
-      <form method="GET" className="grid grid-cols-1 gap-3 sm:grid-cols-5">
-        <select
-          name="days"
-          defaultValue={params.days || ""}
-          className="h-10 rounded-lg border border-zinc-200 bg-white px-3 text-sm"
-        >
-          <option value="">{isAr ? "كل التواريخ" : "All dates"}</option>
-          <option value="7">{isAr ? "آخر ٧ أيام" : "Last 7 days"}</option>
-          <option value="30">{isAr ? "آخر ٣٠ يوم" : "Last 30 days"}</option>
-          <option value="90">{isAr ? "آخر ٩٠ يوم" : "Last 90 days"}</option>
-        </select>
+      <VisitsFilterBar
+        locale={locale}
+        initialDays={params.days || ""}
+        initialBranchId={params.branchId || ""}
+        initialStaffId={params.staffId || ""}
+        initialEntryType={params.entryType || ""}
+        branches={branches || []}
+        staffOptions={staffOptions}
+      />
 
-        <select
-          name="branchId"
-          defaultValue={params.branchId || ""}
-          className="h-10 rounded-lg border border-zinc-200 bg-white px-3 text-sm"
-        >
-          <option value="">{isAr ? "كل الفروع" : "All branches"}</option>
-          {(branches || []).map((b) => (
-            <option key={b.id} value={b.id}>
-              {b.name}
-            </option>
-          ))}
-        </select>
+      {/* Mobile Ledger Cards */}
+      <div className="md:hidden space-y-2.5">
+        {!rows || rows.length === 0 ? (
+          <Card className="p-8 text-center text-sm text-slate-500">
+            {isAr ? "لا توجد معاملات مطابقة." : "No matching transactions recorded."}
+          </Card>
+        ) : (
+          rows.map((r) => {
+            const branchObj = Array.isArray(r.branch) ? r.branch[0] : r.branch;
+            const accObj = Array.isArray(r.account) ? r.account[0] : r.account;
+            const custObj = accObj?.customer
+              ? Array.isArray(accObj.customer)
+                ? accObj.customer[0]
+                : accObj.customer
+              : null;
+            return (
+              <Card key={r.id} className="p-4 space-y-2 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-slate-900 truncate">
+                    {custObj ? `${custObj.first_name} ${custObj.last_name || ""}` : "—"}
+                  </span>
+                  <span
+                    className={
+                      r.stamps_delta > 0
+                        ? "font-bold text-emerald-600"
+                        : r.stamps_delta < 0
+                          ? "font-bold text-slate-500"
+                          : "font-bold text-indigo-600"
+                    }
+                  >
+                    {r.stamps_delta > 0 ? `+${r.stamps_delta}` : r.stamps_delta}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <Badge variant="neutral">{formatLocalizedLedgerEntryType(r.entry_type, locale)}</Badge>
+                  <span className="text-[11px] text-slate-500">{formatDateTime(r.created_at, locale)}</span>
+                </div>
+                {(branchObj?.name || r.actor_user_id) && (
+                  <p className="text-[11px] text-slate-500">
+                    {branchObj?.name || "—"} •{" "}
+                    {r.actor_user_id ? profileMap.get(r.actor_user_id) || (isAr ? "موظف" : "Staff") : isAr ? "النظام" : "System"}
+                  </p>
+                )}
+              </Card>
+            );
+          })
+        )}
+      </div>
 
-        <select
-          name="staffId"
-          defaultValue={params.staffId || ""}
-          className="h-10 rounded-lg border border-zinc-200 bg-white px-3 text-sm"
-        >
-          <option value="">{isAr ? "كل الموظفين" : "All staff"}</option>
-          {userIds.map((uid) => (
-            <option key={uid} value={uid}>
-              {profileMap.get(uid) || uid.slice(0, 8)}
-            </option>
-          ))}
-        </select>
-
-        <select
-          name="entryType"
-          defaultValue={params.entryType || ""}
-          className="h-10 rounded-lg border border-zinc-200 bg-white px-3 text-sm"
-        >
-          <option value="">{isAr ? "كل الأنواع" : "All types"}</option>
-          <option value="VISIT_STAMP">VISIT_STAMP</option>
-          <option value="WELCOME_STAMP">WELCOME_STAMP</option>
-          <option value="REWARD_ISSUED">REWARD_ISSUED</option>
-          <option value="REWARD_REDEEMED">REWARD_REDEEMED</option>
-          <option value="CYCLE_RESET">CYCLE_RESET</option>
-        </select>
-
-        <Button type="submit" variant="default">
-          {isAr ? "تصفية" : "Apply Filters"}
-        </Button>
-      </form>
-
-      <Card className="overflow-x-auto">
+      {/* Desktop Table */}
+      <Card className="hidden md:block overflow-x-auto">
         {!rows || rows.length === 0 ? (
           <div className="p-10 text-center text-sm text-slate-500">
             {isAr ? "لا توجد معاملات مطابقة." : "No matching transactions recorded."}
@@ -171,10 +177,16 @@ export default async function MerchantVisitsPage({
                     </td>
                     <td className="px-4 py-3 text-xs text-slate-600">{branchObj?.name || "—"}</td>
                     <td className="px-4 py-3 text-xs text-slate-600">
-                      {r.actor_user_id ? profileMap.get(r.actor_user_id) || "Staff" : "System"}
+                      {r.actor_user_id
+                        ? profileMap.get(r.actor_user_id) || (isAr ? "موظف" : "Staff")
+                        : isAr
+                          ? "النظام"
+                          : "System"}
                     </td>
                     <td className="px-4 py-3">
-                      <Badge variant="neutral">{r.entry_type}</Badge>
+                      <Badge variant="neutral">
+                        {formatLocalizedLedgerEntryType(r.entry_type, locale)}
+                      </Badge>
                     </td>
                     <td className="px-4 py-3 font-semibold">
                       <span

@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { BrowserQRCodeReader, type IScannerControls } from "@zxing/browser";
+import type { IScannerControls } from "@zxing/browser";
 import {
   AlertCircle,
   ArrowLeft,
@@ -114,14 +114,24 @@ export function StaffScannerClient({
   const stopCamera = React.useCallback(() => {
     controlsRef.current?.stop();
     controlsRef.current = null;
+    const stream = videoRef.current?.srcObject as MediaStream | null;
+    if (stream) {
+      for (const track of stream.getTracks()) {
+        track.stop();
+      }
+      if (videoRef.current) {
+        videoRef.current.srcObject = null;
+      }
+    }
+    setTorchOn(false);
     setCameraActive(false);
   }, []);
 
   React.useEffect(() => {
     return () => {
-      controlsRef.current?.stop();
+      stopCamera();
     };
-  }, []);
+  }, [stopCamera]);
 
   async function handleQrResolved(qrText: string) {
     if (scanLockRef.current) return;
@@ -149,6 +159,7 @@ export function StaffScannerClient({
     if (!videoRef.current) return;
 
     try {
+      const { BrowserQRCodeReader } = await import("@zxing/browser");
       const reader = new BrowserQRCodeReader();
       setCameraActive(true);
       const controls = await reader.decodeFromVideoDevice(

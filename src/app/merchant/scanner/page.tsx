@@ -8,7 +8,17 @@ export const dynamic = "force-dynamic";
 
 export default async function ScannerPage() {
   const [auth, locale] = await Promise.all([requireStaffOrOwner(), getRequestLocale()]);
-  const entitlements = await getMerchantEntitlements(auth);
+  const supabase = await createSupabaseServerClient();
+
+  const [entitlements, { data: branches }] = await Promise.all([
+    getMerchantEntitlements(auth),
+    supabase
+      .from("branches")
+      .select("id, name")
+      .eq("organization_id", auth.membership.organizationId)
+      .eq("is_active", true)
+      .order("is_default", { ascending: false }),
+  ]);
 
   if (!entitlements.operational) {
     return (
@@ -24,14 +34,6 @@ export default async function ScannerPage() {
       </div>
     );
   }
-
-  const supabase = await createSupabaseServerClient();
-  const { data: branches } = await supabase
-    .from("branches")
-    .select("id, name")
-    .eq("organization_id", auth.membership.organizationId)
-    .eq("is_active", true)
-    .order("is_default", { ascending: false });
 
   return (
     <StaffScannerClient
