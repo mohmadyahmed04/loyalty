@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { formatLocalizedRewardText } from "@/lib/qr/smart-qr-engine";
+import { formatLocalizedRewardText } from "@/lib/loyalty/localization";
 import {
   BUSINESS_CATEGORIES,
   CARD_FONT_OPTIONS,

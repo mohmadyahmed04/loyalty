@@ -1,8 +1,9 @@
 import {
-  validateCompositeQrCanvas,
+  POSTER_FORMAT_SPECS,
   type QrPreviewFormat,
   type QrTemplateDefinition,
 } from "./smart-qr-engine";
+import { validateCompositeQrCanvasAsync } from "./qr-verifier";
 
 export interface PosterRenderParams {
   format: QrPreviewFormat;
@@ -19,17 +20,33 @@ export interface PosterRenderParams {
 }
 
 export const FORMAT_DIMENSIONS: Record<QrPreviewFormat, [number, number]> = {
-  countertop: [1500, 2100],
-  table_tent: [1500, 2100],
-  poster_a5: [1748, 2480],
-  poster_a4: [2480, 3508],
-  square_1080x1080: [1080, 1080],
-  story_1080x1920: [1080, 1920],
-  standalone: [1200, 1200],
+  countertop: [POSTER_FORMAT_SPECS.countertop.exportWidth, POSTER_FORMAT_SPECS.countertop.exportHeight],
+  table_tent: [POSTER_FORMAT_SPECS.table_tent.exportWidth, POSTER_FORMAT_SPECS.table_tent.exportHeight],
+  poster_a5: [POSTER_FORMAT_SPECS.poster_a5.exportWidth, POSTER_FORMAT_SPECS.poster_a5.exportHeight],
+  poster_a4: [POSTER_FORMAT_SPECS.poster_a4.exportWidth, POSTER_FORMAT_SPECS.poster_a4.exportHeight],
+  square_1080x1080: [
+    POSTER_FORMAT_SPECS.square_1080x1080.exportWidth,
+    POSTER_FORMAT_SPECS.square_1080x1080.exportHeight,
+  ],
+  story_1080x1920: [
+    POSTER_FORMAT_SPECS.story_1080x1920.exportWidth,
+    POSTER_FORMAT_SPECS.story_1080x1920.exportHeight,
+  ],
+  standalone: [POSTER_FORMAT_SPECS.standalone.exportWidth, POSTER_FORMAT_SPECS.standalone.exportHeight],
 };
 
 function hasArabicChars(text: string): boolean {
   return /[\u0600-\u06FF]/.test(text);
+}
+
+function resolveCanvasFontStack(): string {
+  if (typeof document !== "undefined" && typeof window !== "undefined") {
+    const computed = window.getComputedStyle(document.body).fontFamily;
+    if (computed && computed.trim().length > 0) {
+      return computed;
+    }
+  }
+  return 'Cairo, "Plus Jakarta Sans", system-ui, sans-serif';
 }
 
 function drawWrappedCenteredText(
@@ -56,7 +73,7 @@ function drawWrappedCenteredText(
     } else {
       lines.push(current);
       current = word;
-      if (lines.length >= maxLines - 1) break;
+      if (lines.length >= maxLines) break;
     }
   }
   if (current && lines.length < maxLines) {
@@ -73,15 +90,28 @@ function drawWrappedCenteredText(
 
 async function loadImage(src: string): Promise<HTMLImageElement> {
   const img = new Image();
-  if (!src.startsWith("blob:") && !src.startsWith("data:")) {
-    img.crossOrigin = "anonymous";
-  }
+  img.crossOrigin = "anonymous";
   await new Promise<void>((resolve, reject) => {
     img.onload = () => resolve();
     img.onerror = () => reject(new Error("Image load failed"));
     img.src = src;
   });
   return img;
+}
+
+function drawImageCoverSquare(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  dx: number,
+  dy: number,
+  dSize: number,
+) {
+  const iw = img.naturalWidth || img.width || dSize;
+  const ih = img.naturalHeight || img.height || dSize;
+  const side = Math.min(iw, ih);
+  const sx = Math.max(0, Math.round((iw - side) / 2));
+  const sy = Math.max(0, Math.round((ih - side) / 2));
+  ctx.drawImage(img, sx, sy, side, side, dx, dy, dSize, dSize);
 }
 
 export async function renderQrSvgToCanvas(
@@ -107,6 +137,21 @@ export async function renderQrSvgToCanvas(
   }
 }
 
+async function verifyPngBlobSignature(blob: Blob): Promise<boolean> {
+  if (blob.size < 128) return false;
+  try {
+    const header = new Uint8Array(await blob.slice(0, 8).arrayBuffer());
+    return (
+      header[0] === 0x89 &&
+      header[1] === 0x50 &&
+      header[2] === 0x4e &&
+      header[3] === 0x47
+    );
+  } catch {
+    return blob.size > 128 && blob.type === "image/png";
+  }
+}
+
 export async function renderPosterToPngBlob(params: PosterRenderParams): Promise<{
   blob: Blob;
   width: number;
@@ -116,10 +161,11 @@ export async function renderPosterToPngBlob(params: PosterRenderParams): Promise
   if (typeof document !== "undefined" && document.fonts?.ready) {
     await document.fonts.ready;
   }
+  const fontStack = resolveCanvasFontStack();
 
   const qrSizePx = params.format === "standalone" ? 1200 : 960;
   const qrCanvas = await renderQrSvgToCanvas(params.qrSvgString, params.qrBackground, qrSizePx);
-  const qrCheck = validateCompositeQrCanvas(qrCanvas, params.enrollmentUrl);
+  const qrCheck = await validateCompositeQrCanvasAsync(qrCanvas, params.enrollmentUrl);
   if (!qrCheck.ok) {
     throw new Error("QR_VERIFICATION_FAILED");
   }
@@ -128,6 +174,9 @@ export async function renderPosterToPngBlob(params: PosterRenderParams): Promise
 
   if (params.format === "standalone") {
     const blob = await canvasToPngBlob(qrCanvas);
+    if (!(await verifyPngBlobSignature(blob))) {
+      throw new Error("INVALID_PNG_SIGNATURE");
+    }
     return { blob, width: W, height: H, verifiedComposite: true };
   }
 
@@ -150,24 +199,24 @@ export async function renderPosterToPngBlob(params: PosterRenderParams): Promise
   ctx.stroke();
 
   const innerW = W - pad * 3.2;
-  let cursorY = Math.round(H * 0.095);
+  let cursorY = Math.round(H * 0.085);
 
-  // 3. Optional Merchant Logo
+  // 3. Optional Merchant Logo (square-cropped so non-square logos never stretch)
   if (params.logoDataUrl) {
     try {
       const logoImg = await loadImage(params.logoDataUrl);
-      const logoSize = Math.round(Math.min(W, H) * 0.085);
+      const logoSize = Math.round(Math.min(W, H) * 0.082);
       const lx = Math.round((W - logoSize) / 2);
-      const ly = Math.round(H * 0.065);
+      const ly = Math.round(H * 0.062);
       ctx.save();
       ctx.beginPath();
       ctx.roundRect(lx, ly, logoSize, logoSize, Math.round(logoSize * 0.22));
       ctx.clip();
       ctx.fillStyle = "#FFFFFF";
       ctx.fillRect(lx, ly, logoSize, logoSize);
-      ctx.drawImage(logoImg, lx, ly, logoSize, logoSize);
+      drawImageCoverSquare(ctx, logoImg, lx, ly, logoSize);
       ctx.restore();
-      cursorY = ly + logoSize + Math.round(H * 0.042);
+      cursorY = ly + logoSize + Math.round(H * 0.038);
     } catch {
       // Gracefully skip logo if unavailable
     }
@@ -178,14 +227,14 @@ export async function renderPosterToPngBlob(params: PosterRenderParams): Promise
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.direction = hasArabicChars(params.organizationName) ? "rtl" : "ltr";
-  ctx.font = `700 ${Math.round(W * 0.036)}px Cairo, "Plus Jakarta Sans", sans-serif`;
+  ctx.font = `700 ${Math.round(W * 0.035)}px ${fontStack}`;
   ctx.fillText(params.organizationName, W / 2, cursorY, innerW);
 
   // 5. Headline (wrapped)
-  cursorY += Math.round(H * 0.055);
+  cursorY += Math.round(H * 0.052);
   ctx.fillStyle = params.template.textColor;
-  const headlineFontSize = Math.round(W * (params.format === "square_1080x1080" ? 0.044 : 0.048));
-  ctx.font = `800 ${headlineFontSize}px Cairo, "Plus Jakarta Sans", sans-serif`;
+  const headlineFontSize = Math.round(W * (params.format === "square_1080x1080" ? 0.042 : 0.046));
+  ctx.font = `800 ${headlineFontSize}px ${fontStack}`;
   cursorY = drawWrappedCenteredText(
     ctx,
     params.headline,
@@ -197,10 +246,10 @@ export async function renderPosterToPngBlob(params: PosterRenderParams): Promise
   );
 
   // 6. Reward Copy (wrapped)
-  cursorY += Math.round(H * 0.014);
+  cursorY += Math.round(H * 0.012);
   ctx.fillStyle = params.template.mutedColor;
-  const copyFontSize = Math.round(W * 0.027);
-  ctx.font = `600 ${copyFontSize}px Cairo, "Plus Jakarta Sans", sans-serif`;
+  const copyFontSize = Math.round(W * 0.026);
+  ctx.font = `600 ${copyFontSize}px ${fontStack}`;
   cursorY = drawWrappedCenteredText(
     ctx,
     params.rewardCopy,
@@ -213,14 +262,14 @@ export async function renderPosterToPngBlob(params: PosterRenderParams): Promise
 
   // 7. QR White Container + QR (guaranteed square & non-overlapping)
   const footerReserve = Math.round(H * 0.175);
-  const availableForQr = Math.max(240, H - footerReserve - cursorY - Math.round(H * 0.03));
-  const maxBoxByWidth = Math.round(W * 0.64);
+  const availableForQr = Math.max(220, H - footerReserve - cursorY - Math.round(H * 0.025));
+  const maxBoxByWidth = Math.round(W * (params.format === "square_1080x1080" ? 0.48 : 0.62));
   const maxBoxByHeight = Math.round(availableForQr * 0.9);
   const boxSize = Math.min(maxBoxByWidth, maxBoxByHeight);
   const qrPad = Math.round(boxSize * 0.08);
   const qrDrawSize = boxSize - qrPad * 2;
   const bx = Math.round((W - boxSize) / 2);
-  const by = Math.round(cursorY + Math.max(H * 0.02, (availableForQr - boxSize) / 2));
+  const by = Math.round(cursorY + Math.max(H * 0.018, (availableForQr - boxSize) / 2));
 
   ctx.fillStyle = params.qrBackground;
   ctx.beginPath();
@@ -228,28 +277,13 @@ export async function renderPosterToPngBlob(params: PosterRenderParams): Promise
   ctx.fill();
   ctx.drawImage(qrCanvas, bx + qrPad, by + qrPad, qrDrawSize, qrDrawSize);
 
-  // Verify QR inside the final composite poster canvas by cropping the QR box region
-  let compositeOk = true;
-  try {
-    const verifyCanvas = document.createElement("canvas");
-    verifyCanvas.width = boxSize;
-    verifyCanvas.height = boxSize;
-    const vctx = verifyCanvas.getContext("2d");
-    if (vctx) {
-      vctx.drawImage(canvas, bx, by, boxSize, boxSize, 0, 0, boxSize, boxSize);
-      compositeOk = validateCompositeQrCanvas(verifyCanvas, params.enrollmentUrl).ok;
-    }
-  } catch {
-    compositeOk = qrCheck.ok;
-  }
-
   // 8. CTA Pill
   const pillW = Math.round(W * 0.62);
-  const pillH = Math.round(Math.min(H * 0.072, W * 0.088));
+  const pillH = Math.round(Math.min(H * 0.07, W * 0.085));
   const pillX = Math.round((W - pillW) / 2);
   const pillY = Math.min(
-    H - pad - Math.round(H * 0.06) - pillH,
-    by + boxSize + Math.round(H * 0.035),
+    H - pad - Math.round(H * 0.058) - pillH,
+    by + boxSize + Math.round(H * 0.032),
   );
 
   ctx.fillStyle = params.accentColor;
@@ -259,21 +293,33 @@ export async function renderPosterToPngBlob(params: PosterRenderParams): Promise
 
   ctx.fillStyle = "#FFFFFF";
   ctx.direction = hasArabicChars(params.ctaText) ? "rtl" : "ltr";
-  ctx.font = `700 ${Math.round(W * 0.029)}px Cairo, "Plus Jakarta Sans", sans-serif`;
+  ctx.font = `700 ${Math.round(W * 0.028)}px ${fontStack}`;
   ctx.fillText(params.ctaText, W / 2, pillY + pillH / 2, pillW - 40);
 
   // 9. Recall attribution
   ctx.fillStyle = params.template.mutedColor;
   ctx.direction = "ltr";
-  ctx.font = `500 ${Math.round(W * 0.019)}px "Plus Jakarta Sans", sans-serif`;
-  ctx.fillText("Powered by Recall", W / 2, H - Math.round(pad * 1.45));
+  ctx.font = `500 ${Math.round(W * 0.019)}px ${fontStack}`;
+  ctx.fillText("Powered by Recall", W / 2, H - Math.round(pad * 1.4));
+
+  // 10. Verify QR inside the FINAL composite poster canvas (cropped to QR box so it is fast & OOM-safe)
+  const compositeCheck = await validateCompositeQrCanvasAsync(canvas, params.enrollmentUrl, {
+    x: bx,
+    y: by,
+    size: boxSize,
+  });
 
   const blob = await canvasToPngBlob(canvas);
+  const validPng = await verifyPngBlobSignature(blob);
+  if (!validPng) {
+    throw new Error("INVALID_PNG_SIGNATURE");
+  }
+
   return {
     blob,
     width: W,
     height: H,
-    verifiedComposite: compositeOk,
+    verifiedComposite: compositeCheck.ok,
   };
 }
 
@@ -294,70 +340,81 @@ export function isLikelyIosOrInAppBrowser(): boolean {
   );
 }
 
-export function triggerBlobDownload(blob: Blob, filename: string): void {
+export function triggerBlobDownload(blob: Blob, filename: string): string {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
   a.download = filename;
+  a.rel = "noopener";
   a.style.display = "none";
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
-  window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
-}
-
-export async function downloadOrShareBlob(
-  blob: Blob,
-  filename: string,
-  title: string,
-): Promise<{ method: "share" | "download"; fallbackUrl: string }> {
-  const fallbackUrl = URL.createObjectURL(blob);
-  if (isLikelyIosOrInAppBrowser()) {
-    const shared = await shareImageFileIfSupported(blob, filename, title);
-    if (shared) {
-      return { method: "share", fallbackUrl };
-    }
-  }
-  triggerBlobDownload(blob, filename);
-  return { method: "download", fallbackUrl };
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  return url;
 }
 
 export async function shareImageFileIfSupported(
   blob: Blob,
   filename: string,
   title: string,
-): Promise<boolean> {
+): Promise<{ ok: boolean; userActivationRequired?: boolean }> {
   if (typeof navigator === "undefined" || typeof navigator.share !== "function") {
-    return false;
+    return { ok: false };
   }
   try {
     const file = new File([blob], filename, { type: blob.type || "image/png" });
     if (typeof navigator.canShare === "function" && !navigator.canShare({ files: [file] })) {
-      return false;
+      return { ok: false };
     }
     await navigator.share({ files: [file], title });
-    return true;
+    return { ok: true };
   } catch (err) {
     if (err instanceof Error && err.name === "AbortError") {
-      return true; // User cancelled share sheet
+      return { ok: true };
     }
-    return false;
+    if (err instanceof Error && err.name === "NotAllowedError") {
+      return { ok: false, userActivationRequired: true };
+    }
+    return { ok: false };
   }
+}
+
+/**
+ * Backward-compatible helper used by secondary card views (my-cards & publish-success).
+ */
+export async function downloadOrShareBlob(
+  blob: Blob,
+  filename: string,
+  title: string,
+): Promise<void> {
+  if (isLikelyIosOrInAppBrowser()) {
+    const shareRes = await shareImageFileIfSupported(blob, filename, title);
+    if (shareRes.ok) return;
+  }
+  triggerBlobDownload(blob, filename);
 }
 
 export async function printPosterBlobInIsolation(
   blob: Blob,
   format: QrPreviewFormat,
   title: string,
-): Promise<{ ok: boolean; fallbackUrl?: string }> {
+): Promise<{ ok: boolean; mode: "iframe" | "portal" | "fallback"; fallbackUrl?: string }> {
   const objectUrl = URL.createObjectURL(blob);
+  const pageSize = POSTER_FORMAT_SPECS[format]?.printPageCss ?? "auto";
 
-  const pageSize =
-    format === "poster_a4"
-      ? "A4 portrait"
-      : format === "poster_a5"
-        ? "A5 portrait"
-        : "auto";
+  // Populate main-document print portal so @media print always renders ONLY the poster
+  let portal = document.getElementById("recall-print-portal");
+  if (!portal) {
+    portal = document.createElement("div");
+    portal.id = "recall-print-portal";
+    document.body.appendChild(portal);
+  }
+  portal.innerHTML = "";
+  const portalImg = document.createElement("img");
+  portalImg.src = objectUrl;
+  portalImg.alt = title;
+  portal.appendChild(portalImg);
 
   const iframe = document.createElement("iframe");
   iframe.style.position = "fixed";
@@ -371,8 +428,8 @@ export async function printPosterBlobInIsolation(
 
   const doc = iframe.contentDocument || iframe.contentWindow?.document;
   if (!doc || !iframe.contentWindow) {
-    document.body.removeChild(iframe);
-    return { ok: false, fallbackUrl: objectUrl };
+    if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
+    return printViaPortal(portalImg, objectUrl);
   }
 
   doc.open();
@@ -407,10 +464,39 @@ export async function printPosterBlobInIsolation(
     window.setTimeout(() => {
       if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
       URL.revokeObjectURL(objectUrl);
-    }, 15_000);
-    return { ok: true };
+    }, 60_000);
+    return { ok: true, mode: "iframe" };
   } catch {
     if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
-    return { ok: false, fallbackUrl: objectUrl };
+    return printViaPortal(portalImg, objectUrl);
+  }
+}
+
+async function printViaPortal(
+  portalImg: HTMLImageElement,
+  objectUrl: string,
+): Promise<{ ok: boolean; mode: "portal" | "fallback"; fallbackUrl?: string }> {
+  try {
+    if (!portalImg.complete) {
+      await new Promise<void>((resolve, reject) => {
+        portalImg.onload = () => resolve();
+        portalImg.onerror = () => reject(new Error("Portal print image load error"));
+      });
+    }
+    document.body.classList.add("recall-printing-poster");
+    const cleanup = () => {
+      document.body.classList.remove("recall-printing-poster");
+      window.removeEventListener("afterprint", cleanup);
+    };
+    window.addEventListener("afterprint", cleanup);
+    window.print();
+    window.setTimeout(() => {
+      cleanup();
+      URL.revokeObjectURL(objectUrl);
+    }, 60_000);
+    return { ok: true, mode: "portal" };
+  } catch {
+    document.body.classList.remove("recall-printing-poster");
+    return { ok: false, mode: "fallback", fallbackUrl: objectUrl };
   }
 }

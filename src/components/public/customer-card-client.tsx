@@ -22,6 +22,10 @@ import {
   Wifi,
 } from "lucide-react";
 import type { CardDesignConfig } from "@/lib/loyalty/types";
+import {
+  formatLocalizedLedgerEntryType,
+  formatLocalizedRewardText,
+} from "@/lib/loyalty/localization";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { LoyaltyCardPreview } from "@/components/loyalty/loyalty-card-preview";
 import { Button } from "@/components/ui/button";
@@ -351,7 +355,7 @@ export function CustomerCardClient({
 
       ctx.font = "20px sans-serif";
       ctx.fillStyle = "#64748B";
-      ctx.fillText(cardData.version.reward_title, 72, 780);
+      ctx.fillText(formatLocalizedRewardText(cardData.version.reward_title, locale), 72, 780);
 
       const link = document.createElement("a");
       link.download = `loyalty-card-${cardData.card.card_code}.png`;
@@ -479,36 +483,7 @@ export function CustomerCardClient({
   }
 
   function formatEntryLabel(type: string): string {
-    if (isAr) {
-      switch (type) {
-        case "WELCOME_STAMP":
-          return "ختم ترحيبي";
-        case "VISIT_STAMP":
-          return "زيارة مسجلة";
-        case "CYCLE_RESET":
-          return "اكتمال دورة الأختام";
-        case "REWARD_ISSUED":
-          return "فتح مكافأة جديدة";
-        case "REWARD_REDEEMED":
-          return "استبدال مكافأة";
-        default:
-          return type;
-      }
-    }
-    switch (type) {
-      case "WELCOME_STAMP":
-        return "Welcome stamp";
-      case "VISIT_STAMP":
-        return "Qualifying visit";
-      case "CYCLE_RESET":
-        return "Stamp cycle completed";
-      case "REWARD_ISSUED":
-        return "Reward unlocked";
-      case "REWARD_REDEEMED":
-        return "Reward redeemed";
-      default:
-        return type;
-    }
+    return formatLocalizedLedgerEntryType(type, locale);
   }
 
   return (
@@ -742,8 +717,8 @@ export function CustomerCardClient({
           {availableRewards.length === 0 ? (
             <p className="text-xs text-slate-500 leading-relaxed">
               {isAr
-                ? `فاضلك ${remainingVisits} زيارة عشان تفتح مكافأتك (${cardData.version.reward_title}).`
-                : `Collect ${remainingVisits} more stamp(s) to unlock ${cardData.version.reward_title}.`}
+                ? `فاضلك ${remainingVisits} زيارة عشان تفتح مكافأتك (${formatLocalizedRewardText(cardData.version.reward_title, locale)}).`
+                : `Collect ${remainingVisits} more stamp(s) to unlock ${formatLocalizedRewardText(cardData.version.reward_title, locale)}.`}
             </p>
           ) : (
             <div className="space-y-2.5">
@@ -755,7 +730,7 @@ export function CustomerCardClient({
                   <div>
                     <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-900">
                       <Sparkles className="h-3.5 w-3.5 text-emerald-600" />
-                      <span>{reward.reward_title}</span>
+                      <span>{formatLocalizedRewardText(reward.reward_title, locale)}</span>
                     </div>
                     <p className="mt-1 text-[11px] text-emerald-800">{reward.reward_description}</p>
                     {reward.expires_at && (
@@ -786,7 +761,7 @@ export function CustomerCardClient({
                   <div key={rw.id} className="flex items-center justify-between text-xs text-slate-600">
                     <span className="flex items-center gap-1.5">
                       <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-                      {rw.reward_title}
+                      {formatLocalizedRewardText(rw.reward_title, locale)}
                     </span>
                     <span className="text-[11px] text-slate-400">
                       {formatShortDate(rw.redeemed_at || rw.earned_at, locale)}

@@ -1,6 +1,10 @@
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { requireMerchantOwner } from "@/lib/auth/session";
 import { getRequestLocale } from "@/lib/i18n/server";
+import {
+  formatLocalizedRewardStatus,
+  formatLocalizedRewardText,
+} from "@/lib/loyalty/localization";
 import { Badge, Card } from "@/components/ui/card";
 import { formatShortDate } from "@/lib/utils";
 
@@ -33,7 +37,54 @@ export default async function DashboardRewardsPage() {
         </p>
       </div>
 
-      <Card className="overflow-x-auto">
+      {/* Mobile Cards */}
+      <div className="md:hidden space-y-2.5">
+        {!rewards || rewards.length === 0 ? (
+          <Card className="p-8 text-center text-sm text-slate-500">
+            {isAr ? "لم يتم إصدار مكافآت بعد." : "No rewards issued yet."}
+          </Card>
+        ) : (
+          rewards.map((rw) => {
+            const cust = Array.isArray(rw.customer) ? rw.customer[0] : rw.customer;
+            return (
+              <Card key={rw.id} className="p-4 space-y-2 text-xs">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="font-bold text-slate-900 truncate">
+                      {formatLocalizedRewardText(rw.reward_title, locale)}
+                    </p>
+                    <p className="text-[11px] text-slate-500 truncate">
+                      {cust ? `${cust.first_name} ${cust.last_name || ""}` : "—"}
+                    </p>
+                  </div>
+                  <Badge
+                    variant={
+                      rw.status === "AVAILABLE"
+                        ? "success"
+                        : rw.status === "REDEEMED"
+                          ? "indigo"
+                          : "neutral"
+                    }
+                  >
+                    {formatLocalizedRewardStatus(rw.status, locale)}
+                  </Badge>
+                </div>
+                <div className="flex items-center justify-between text-[11px] text-slate-500 pt-1 border-t border-zinc-100">
+                  <span>
+                    {isAr ? "الاستحقاق:" : "Earned:"} {formatShortDate(rw.earned_at, locale)}
+                  </span>
+                  <span>
+                    {isAr ? "الانتهاء:" : "Exp:"} {formatShortDate(rw.expires_at, locale)}
+                  </span>
+                </div>
+              </Card>
+            );
+          })
+        )}
+      </div>
+
+      {/* Desktop Table */}
+      <Card className="hidden md:block overflow-x-auto">
         {!rewards || rewards.length === 0 ? (
           <div className="p-10 text-center text-sm text-slate-500">
             {isAr ? "لم يتم إصدار مكافآت بعد." : "No rewards issued yet."}
@@ -55,7 +106,9 @@ export default async function DashboardRewardsPage() {
                 return (
                   <tr key={rw.id}>
                     <td className="px-4 py-3">
-                      <p className="font-semibold text-slate-900">{rw.reward_title}</p>
+                      <p className="font-semibold text-slate-900">
+                        {formatLocalizedRewardText(rw.reward_title, locale)}
+                      </p>
                       <p className="text-xs text-slate-500 line-clamp-1">{rw.reward_description}</p>
                     </td>
                     <td className="px-4 py-3 text-xs text-slate-700">
@@ -77,7 +130,7 @@ export default async function DashboardRewardsPage() {
                               : "neutral"
                         }
                       >
-                        {rw.status}
+                        {formatLocalizedRewardStatus(rw.status, locale)}
                       </Badge>
                     </td>
                   </tr>

@@ -32,14 +32,15 @@ import {
   buildEnrollmentUrlWithSource,
   buildSmartQrCopy,
   evaluateQrDesignSafety,
+  formatLocalizedRewardText,
   getDefaultQrTemplateForCategory,
   inheritMerchantBrandPalette,
   inlineImageAsDataUrl,
+  POSTER_FORMAT_SPECS,
   QR_CTA_OPTIONS,
   QR_SOURCE_OPTIONS,
   QR_TEMPLATES,
   QR_VISUAL_STYLES,
-  validateCompositeQrCanvas,
   type QrAttributionSource,
   type QrFinderStyle,
   type QrModuleStyle,
@@ -77,6 +78,7 @@ interface StoredQrDraft {
   templateId: QrTemplateId;
   headline: string;
   rewardCopy: string;
+  rewardRuleKey?: string;
   ctaText: string;
   qrForeground: string;
   qrBackground: string;
@@ -93,13 +95,13 @@ const FORMAT_OPTIONS: Array<{
   labelAr: string;
   labelEn: string;
 }> = [
-  { id: "countertop", labelAr: "ستاند كاشير", labelEn: "Countertop" },
-  { id: "poster_a4", labelAr: "بوستر A4", labelEn: "A4 Poster" },
-  { id: "poster_a5", labelAr: "بوستر A5", labelEn: "A5 Poster" },
-  { id: "square_1080x1080", labelAr: "بوست سوشيال", labelEn: "Social Post" },
-  { id: "story_1080x1920", labelAr: "ستوري إنستجرام", labelEn: "IG Story" },
-  { id: "table_tent", labelAr: "ستاند طاولة", labelEn: "Table Tent" },
-  { id: "standalone", labelAr: "كود QR فقط", labelEn: "QR Only" },
+  { id: "countertop", labelAr: POSTER_FORMAT_SPECS.countertop.labelAr, labelEn: POSTER_FORMAT_SPECS.countertop.labelEn },
+  { id: "poster_a4", labelAr: POSTER_FORMAT_SPECS.poster_a4.labelAr, labelEn: POSTER_FORMAT_SPECS.poster_a4.labelEn },
+  { id: "poster_a5", labelAr: POSTER_FORMAT_SPECS.poster_a5.labelAr, labelEn: POSTER_FORMAT_SPECS.poster_a5.labelEn },
+  { id: "square_1080x1080", labelAr: POSTER_FORMAT_SPECS.square_1080x1080.labelAr, labelEn: POSTER_FORMAT_SPECS.square_1080x1080.labelEn },
+  { id: "story_1080x1920", labelAr: POSTER_FORMAT_SPECS.story_1080x1920.labelAr, labelEn: POSTER_FORMAT_SPECS.story_1080x1920.labelEn },
+  { id: "table_tent", labelAr: POSTER_FORMAT_SPECS.table_tent.labelAr, labelEn: POSTER_FORMAT_SPECS.table_tent.labelEn },
+  { id: "standalone", labelAr: POSTER_FORMAT_SPECS.standalone.labelAr, labelEn: POSTER_FORMAT_SPECS.standalone.labelEn },
 ];
 
 export function SmartQrStudio({
@@ -118,6 +120,7 @@ export function SmartQrStudio({
   const inherited = inheritMerchantBrandPalette(defaultTemplate, program.design);
   const effectiveLogoUrl = program.design.logoUrl || organization.logoUrl || null;
 
+  const currentRuleKey = `${program.offer.programType ?? "VISITS"}|${program.offer.requiredVisits}|${program.offer.rewardTitle}|${locale}`;
   const [templateId, setTemplateId] = React.useState<QrTemplateId>(defaultTemplate.id);
   const [headline, setHeadline] = React.useState<string>(
     isAr ? defaultTemplate.headlineAr : defaultTemplate.headlineEn,
@@ -125,7 +128,9 @@ export function SmartQrStudio({
   const [rewardCopy, setRewardCopy] = React.useState<string>(
     buildSmartQrCopy(program.offer, locale),
   );
-  const [ctaText, setCtaText] = React.useState<string>(QR_CTA_OPTIONS[0].labelAr);
+  const [ctaText, setCtaText] = React.useState<string>(
+    isAr ? QR_CTA_OPTIONS[0].labelAr : QR_CTA_OPTIONS[4].labelEn,
+  );
   const [qrForeground, setQrForeground] = React.useState<string>(inherited.qrFg);
   const [qrBackground, setQrBackground] = React.useState<string>(inherited.qrBg);
   const [accentColor, setAccentColor] = React.useState<string>(inherited.accent);
@@ -152,11 +157,10 @@ export function SmartQrStudio({
   const [actionState, setActionState] = React.useState<"idle" | "preparing" | "ready" | "error">("idle");
   const [actionMessage, setActionMessage] = React.useState<string | null>(null);
   const [fallbackAssetUrl, setFallbackAssetUrl] = React.useState<string | null>(null);
-  const [printImageUrl, setPrintImageUrl] = React.useState<string | null>(null);
+  const [preparedShareFile, setPreparedShareFile] = React.useState<File | null>(null);
   const [scanStatus, setScanStatus] = React.useState<"checking" | "verified" | "needs_fix" | "error">("checking");
 
   const actionBusyRef = React.useRef(false);
-  const printImgRef = React.useRef<HTMLImageElement | null>(null);
 
   React.useEffect(() => {
     let cancelled = false;
@@ -176,7 +180,7 @@ export function SmartQrStudio({
     };
   }, [effectiveLogoUrl]);
 
-  // Restore saved draft if present
+  // Restore saved draft if present; refresh rewardCopy if program rules changed or draft had raw tokens
   React.useEffect(() => {
     try {
       const raw = window.localStorage.getItem(storageKey);
@@ -185,7 +189,9 @@ export function SmartQrStudio({
       queueMicrotask(() => {
         if (d.templateId) setTemplateId(d.templateId);
         if (d.headline) setHeadline(d.headline);
-        if (d.rewardCopy) setRewardCopy(d.rewardCopy);
+        if (d.rewardCopy && d.rewardRuleKey === currentRuleKey) {
+          setRewardCopy(formatLocalizedRewardText(d.rewardCopy, locale));
+        }
         if (d.ctaText) setCtaText(d.ctaText);
         if (d.qrForeground) setQrForeground(d.qrForeground);
         if (d.qrBackground) setQrBackground(d.qrBackground);
@@ -199,7 +205,7 @@ export function SmartQrStudio({
     } catch {
       // Ignore storage errors
     }
-  }, [storageKey]);
+  }, [storageKey, currentRuleKey, locale]);
 
   // Persist draft edits
   React.useEffect(() => {
@@ -208,6 +214,7 @@ export function SmartQrStudio({
         templateId,
         headline,
         rewardCopy,
+        rewardRuleKey: currentRuleKey,
         ctaText,
         qrForeground,
         qrBackground,
@@ -224,6 +231,7 @@ export function SmartQrStudio({
     }
   }, [
     storageKey,
+    currentRuleKey,
     templateId,
     headline,
     rewardCopy,
@@ -245,14 +253,6 @@ export function SmartQrStudio({
       }
     };
   }, [fallbackAssetUrl]);
-
-  React.useEffect(() => {
-    return () => {
-      if (printImageUrl) {
-        URL.revokeObjectURL(printImageUrl);
-      }
-    };
-  }, [printImageUrl]);
 
   const activeTemplate =
     QR_TEMPLATES.find((t) => t.id === templateId) ?? QR_TEMPLATES[0];
@@ -286,6 +286,7 @@ export function SmartQrStudio({
         showLogo: showLogo && Boolean(logoDataUrl),
         logoScalePct,
         logoDataUrl,
+        responsive: false,
       }),
     [
       enrollmentUrl,
@@ -299,14 +300,44 @@ export function SmartQrStudio({
     ],
   );
 
-  // Real ZXing decode verification of the rendered QR SVG
+  const previewQrSvgString = React.useMemo(
+    () =>
+      buildBrandedQrSvg({
+        url: enrollmentUrl,
+        foreground: qrForeground,
+        background: qrBackground,
+        moduleStyle,
+        finderStyle,
+        quietZoneModules: 4,
+        showLogo: showLogo && Boolean(logoDataUrl),
+        logoScalePct,
+        logoDataUrl,
+        responsive: true,
+      }),
+    [
+      enrollmentUrl,
+      qrForeground,
+      qrBackground,
+      moduleStyle,
+      finderStyle,
+      showLogo,
+      logoDataUrl,
+      logoScalePct,
+    ],
+  );
+
+  // Real lazy-loaded ZXing decode verification of the rendered QR SVG
   React.useEffect(() => {
     let cancelled = false;
-    setScanStatus("checking");
 
     async function verifyLiveQr() {
       try {
-        const blob = new Blob([qrSvgString], { type: "image/svg+xml;charset=utf-8" });
+        await Promise.resolve();
+        if (!cancelled) setScanStatus("checking");
+        const [{ validateCompositeQrCanvasAsync }, blob] = [
+          await import("@/lib/qr/qr-verifier"),
+          new Blob([qrSvgString], { type: "image/svg+xml;charset=utf-8" }),
+        ];
         const url = URL.createObjectURL(blob);
         try {
           const img = new Image();
@@ -326,7 +357,7 @@ export function SmartQrStudio({
           ctx.fillStyle = qrBackground;
           ctx.fillRect(0, 0, 600, 600);
           ctx.drawImage(img, 0, 0, 600, 600);
-          const check = validateCompositeQrCanvas(canvas, enrollmentUrl);
+          const check = await validateCompositeQrCanvasAsync(canvas, enrollmentUrl);
           if (!cancelled) {
             if (check.ok && safety.safe) {
               setScanStatus("verified");
@@ -423,6 +454,7 @@ export function SmartQrStudio({
     actionBusyRef.current = true;
     setActionState("preparing");
     setActionMessage(isAr ? "جاري تجهيز التصميم..." : "Preparing design...");
+    setPreparedShareFile(null);
     setFallbackAssetUrl((prev) => {
       if (prev) URL.revokeObjectURL(prev);
       return null;
@@ -449,12 +481,22 @@ export function SmartQrStudio({
       const filename = `${effectiveSlug}-${previewFormat}.png`;
 
       if (isLikelyIosOrInAppBrowser()) {
-        const shared = await shareImageFileIfSupported(blob, filename, organization.name);
+        const shareRes = await shareImageFileIfSupported(blob, filename, organization.name);
         const objUrl = URL.createObjectURL(blob);
         setFallbackAssetUrl(objUrl);
-        if (shared) {
+        if (shareRes.ok) {
           setActionState("ready");
           setActionMessage(isAr ? "التصميم جاهز" : "Design ready");
+          return;
+        }
+        if (shareRes.userActivationRequired) {
+          setPreparedShareFile(new File([blob], filename, { type: "image/png" }));
+          setActionState("ready");
+          setActionMessage(
+            isAr
+              ? "التصميم جاهز — اضغط «حفظ / مشاركة الآن» لإتمام الحفظ على جهازك."
+              : "Design ready — tap Save / Share Now to save to your device.",
+          );
           return;
         }
         triggerBlobDownload(blob, filename);
@@ -467,9 +509,10 @@ export function SmartQrStudio({
         return;
       }
 
-      triggerBlobDownload(blob, filename);
+      const objUrl = triggerBlobDownload(blob, filename);
+      setFallbackAssetUrl(objUrl);
       setActionState("ready");
-      setActionMessage(isAr ? "التصميم جاهز" : "Design ready");
+      setActionMessage(isAr ? "تم تجهيز وتنزيل التصميم بنجاح" : "Design downloaded successfully");
     } catch {
       setActionState("error");
       setActionMessage(
@@ -501,9 +544,10 @@ export function SmartQrStudio({
     try {
       const { triggerBlobDownload } = await import("@/lib/qr/poster-renderer");
       const blob = new Blob([qrSvgString], { type: "image/svg+xml;charset=utf-8" });
-      triggerBlobDownload(blob, `${effectiveSlug}-qr-only.svg`);
+      const objUrl = triggerBlobDownload(blob, `${effectiveSlug}-qr-only.svg`);
+      setFallbackAssetUrl(objUrl);
       setActionState("ready");
-      setActionMessage(isAr ? "التصميم جاهز" : "SVG ready");
+      setActionMessage(isAr ? "تم تنزيل ملف SVG بنجاح" : "SVG downloaded");
     } catch {
       setActionState("error");
       setActionMessage(
@@ -531,6 +575,7 @@ export function SmartQrStudio({
     setActionMessage(isAr ? "جاري تجهيز التصميم للطباعة..." : "Preparing print layout...");
 
     try {
+      const { printPosterBlobInIsolation } = await import("@/lib/qr/poster-renderer");
       const { blob, verifiedComposite } = await generateVerifiedPosterBlob(previewFormat);
       if (!verifiedComposite) {
         setActionState("error");
@@ -542,32 +587,26 @@ export function SmartQrStudio({
         return;
       }
 
-      const objUrl = URL.createObjectURL(blob);
-      setPrintImageUrl(objUrl);
-      setFallbackAssetUrl(objUrl);
-
-      // Wait for React to mount #recall-print-sheet image and decode it before invoking print
-      await new Promise<void>((resolve) => {
-        window.requestAnimationFrame(() => {
-          window.requestAnimationFrame(async () => {
-            try {
-              const imgEl = printImgRef.current;
-              if (imgEl && typeof imgEl.decode === "function") {
-                await imgEl.decode().catch(() => {});
-              }
-            } finally {
-              resolve();
-            }
-          });
-        });
-      });
-
-      window.print();
+      const printRes = await printPosterBlobInIsolation(
+        blob,
+        previewFormat,
+        `${organization.name} — Recall QR`,
+      );
+      if (!printRes.ok && printRes.fallbackUrl) {
+        setFallbackAssetUrl(printRes.fallbackUrl);
+        setActionState("error");
+        setActionMessage(
+          isAr
+            ? "الطباعة المباشرة غير مدعومة في هذا المتصفح. افتح الصورة للطباعة أو الحفظ."
+            : "Direct print is unavailable in this browser. Open the image to print or save.",
+        );
+        return;
+      }
       setActionState("ready");
       setActionMessage(
         isAr
-          ? "التصميم جاهز للطباعة (ولو لم تفتح نافذة الطباعة اضغط «فتح الصورة»)."
-          : "Ready to print (or tap Open Image if print dialog did not open).",
+          ? "تم فتح نافذة الطباعة — اختر الطابعة أو الحفظ كـ PDF."
+          : "Print dialog opened — choose your printer or Save as PDF.",
       );
     } catch (err) {
       setActionState("error");
@@ -591,28 +630,44 @@ export function SmartQrStudio({
     actionBusyRef.current = true;
     setActionState("preparing");
     setActionMessage(isAr ? "جاري تجهيز التصميم..." : "Preparing design...");
+    setPreparedShareFile(null);
     try {
       const { shareImageFileIfSupported } = await import("@/lib/qr/poster-renderer");
       const { blob } = await generateVerifiedPosterBlob(previewFormat);
-      const shared = await shareImageFileIfSupported(
-        blob,
-        `${effectiveSlug}-${previewFormat}.png`,
-        organization.name,
-      );
-      if (shared) {
+      const filename = `${effectiveSlug}-${previewFormat}.png`;
+      const shareRes = await shareImageFileIfSupported(blob, filename, organization.name);
+      if (shareRes.ok) {
         setActionState("ready");
         setActionMessage(isAr ? "التصميم جاهز" : "Ready");
       } else {
         const objUrl = URL.createObjectURL(blob);
         setFallbackAssetUrl(objUrl);
+        if (shareRes.userActivationRequired) {
+          setPreparedShareFile(new File([blob], filename, { type: "image/png" }));
+        }
         setActionState("ready");
-        setActionMessage(isAr ? "اضغط «فتح الصورة» للحفظ أو المشاركة." : "Tap Open Image to save or share.");
+        setActionMessage(
+          isAr
+            ? "التصميم جاهز — اضغط «حفظ / مشاركة الآن» أو «فتح الصورة»."
+            : "Tap Save / Share Now or Open Image to save.",
+        );
       }
     } catch {
       setActionState("error");
       setActionMessage(isAr ? "تعذر تجهيز الملف، حاول مرة أخرى." : "Failed to prepare file.");
     } finally {
       actionBusyRef.current = false;
+    }
+  }
+
+  async function handleDirectSharePreparedFile() {
+    if (!preparedShareFile || typeof navigator.share !== "function") return;
+    try {
+      await navigator.share({ files: [preparedShareFile], title: organization.name });
+      setPreparedShareFile(null);
+      setActionMessage(isAr ? "تمت المشاركة بنجاح" : "Shared successfully");
+    } catch {
+      // Keep fallback link visible
     }
   }
 
@@ -623,21 +678,6 @@ export function SmartQrStudio({
 
   return (
     <>
-      {printImageUrl && (
-        <div
-          id="recall-print-sheet"
-          className="hidden print:flex fixed inset-0 z-[9999] items-center justify-center bg-white p-4"
-        >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            ref={printImgRef}
-            src={printImageUrl}
-            alt={`${organization.name} QR`}
-            className="max-h-[96vh] max-w-full w-auto h-auto object-contain"
-          />
-        </div>
-      )}
-
       <div className="no-print mx-auto max-w-4xl space-y-5 overflow-x-hidden">
       {/* 1. Compact Header */}
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -739,12 +779,12 @@ export function SmartQrStudio({
       </div>
 
       {/* 3. Fully Visible Responsive Design Preview */}
-      <Card className="p-3 sm:p-6 flex flex-col items-center justify-center bg-[#F1F5F9]/70 overflow-hidden">
+      <Card className="p-2.5 sm:p-6 flex flex-col items-center justify-center bg-[#F1F5F9]/70 overflow-hidden">
         {previewFormat === "standalone" ? (
-          <div className="w-full max-w-[280px] rounded-2xl bg-white p-5 shadow-md text-center space-y-3 border border-[#E2E8F0]">
+          <div className="w-full max-w-[270px] rounded-2xl bg-white p-4 sm:p-5 shadow-md text-center space-y-3 border border-[#E2E8F0]">
             <div
               className="w-full aspect-square overflow-hidden rounded-xl [&>svg]:w-full [&>svg]:h-full [&>svg]:block"
-              dangerouslySetInnerHTML={{ __html: qrSvgString }}
+              dangerouslySetInnerHTML={{ __html: previewQrSvgString }}
             />
             <p className="text-[11px] font-mono text-slate-500 break-all" dir="ltr">
               {enrollmentUrl}
@@ -752,13 +792,14 @@ export function SmartQrStudio({
           </div>
         ) : (
           <div
+            data-testid="qr-poster-preview"
             className={cn(
-              "w-full rounded-2xl p-4 sm:p-6 shadow-lg border-2 flex flex-col items-center justify-between text-center gap-3 sm:gap-4 transition-all overflow-hidden",
+              "w-full rounded-2xl p-3.5 sm:p-5 shadow-lg border-2 flex flex-col items-center justify-between text-center gap-2.5 sm:gap-3.5 transition-all",
               previewFormat === "story_1080x1920"
-                ? "max-w-[300px] aspect-[9/16]"
+                ? "max-w-[290px] min-h-[460px]"
                 : previewFormat === "square_1080x1080"
-                  ? "max-w-[340px] aspect-square"
-                  : "max-w-[340px] aspect-[3/4]",
+                  ? "max-w-[330px] min-h-[330px]"
+                  : "max-w-[330px] min-h-[410px]",
             )}
             style={{
               backgroundColor: activeTemplate.posterBg,
@@ -773,7 +814,7 @@ export function SmartQrStudio({
                 <img
                   src={logoDataUrl || effectiveLogoUrl}
                   alt={organization.name}
-                  className="mx-auto mb-1.5 h-9 w-9 sm:h-10 sm:w-10 rounded-xl object-cover bg-white border border-black/10"
+                  className="mx-auto mb-1 h-8 w-8 sm:h-10 sm:w-10 rounded-xl object-cover bg-white border border-black/10"
                 />
               )}
               <p className="text-[11px] sm:text-xs font-bold tracking-wide truncate" style={{ color: accentColor }}>
@@ -783,8 +824,8 @@ export function SmartQrStudio({
                 className={cn(
                   "font-extrabold leading-snug line-clamp-2",
                   previewFormat === "square_1080x1080"
-                    ? "text-base sm:text-lg"
-                    : "text-lg sm:text-xl",
+                    ? "text-sm sm:text-base"
+                    : "text-base sm:text-lg",
                 )}
               >
                 {headline}
@@ -799,24 +840,25 @@ export function SmartQrStudio({
 
             {/* Strictly Constrained Square QR Container */}
             <div
+              data-testid="qr-code-box"
               className={cn(
-                "rounded-2xl p-2.5 sm:p-3 shadow-sm shrink-0",
+                "rounded-2xl p-2 sm:p-2.5 shadow-sm shrink-0 mx-auto",
                 previewFormat === "square_1080x1080"
-                  ? "w-[44%] max-w-[155px]"
-                  : "w-[56%] max-w-[185px]",
+                  ? "w-[44%] min-w-[118px] max-w-[148px]"
+                  : "w-[56%] min-w-[136px] max-w-[180px]",
               )}
               style={{ backgroundColor: qrBackground }}
             >
               <div
                 className="w-full aspect-square [&>svg]:w-full [&>svg]:h-full [&>svg]:block"
-                dangerouslySetInnerHTML={{ __html: qrSvgString }}
+                dangerouslySetInnerHTML={{ __html: previewQrSvgString }}
               />
             </div>
 
             {/* Bottom CTA + Recall Attribution */}
-            <div className="w-full space-y-1.5 shrink-0">
+            <div className="w-full space-y-1 shrink-0">
               <div
-                className="mx-auto inline-flex max-w-full items-center justify-center gap-1.5 rounded-full px-4 py-1.5 text-[11px] sm:text-xs font-bold text-white shadow-xs"
+                className="mx-auto inline-flex max-w-full items-center justify-center gap-1.5 rounded-full px-3.5 py-1.5 text-[11px] sm:text-xs font-bold text-white shadow-xs"
                 style={{ backgroundColor: accentColor }}
               >
                 <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
@@ -891,16 +933,28 @@ export function SmartQrStudio({
             )}
           >
             <span>{actionMessage}</span>
-            {fallbackAssetUrl && (
-              <a
-                href={fallbackAssetUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="font-bold underline text-[#123E5C]"
-              >
-                {isAr ? "فتح الصورة" : "Open Image"}
-              </a>
-            )}
+            <div className="flex items-center gap-2">
+              {preparedShareFile && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="primary"
+                  onClick={handleDirectSharePreparedFile}
+                >
+                  {isAr ? "حفظ / مشاركة الآن" : "Save / Share Now"}
+                </Button>
+              )}
+              {fallbackAssetUrl && (
+                <a
+                  href={fallbackAssetUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-bold underline text-[#123E5C]"
+                >
+                  {isAr ? "فتح الصورة" : "Open Image"}
+                </a>
+              )}
+            </div>
           </div>
         )}
 
@@ -930,18 +984,16 @@ export function SmartQrStudio({
               <span>{isAr ? "مشاركة" : "Share"}</span>
             </Button>
 
-            {previewFormat === "standalone" && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={actionState === "preparing"}
-                onClick={handleDownloadSvg}
-              >
-                <QrCode className="h-4 w-4" />
-                <span>{isAr ? "تنزيل QR فقط (SVG)" : "Download QR (SVG)"}</span>
-              </Button>
-            )}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={actionState === "preparing"}
+              onClick={handleDownloadSvg}
+            >
+              <QrCode className="h-4 w-4" />
+              <span>{isAr ? "تنزيل QR (SVG)" : "Download QR (SVG)"}</span>
+            </Button>
           </div>
         )}
       </div>
