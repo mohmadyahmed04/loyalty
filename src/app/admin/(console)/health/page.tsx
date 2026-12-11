@@ -18,7 +18,7 @@ export default async function AdminMerchantHealthPage() {
   const [{ evaluatedAt, rows, openTasksCount }, { data: openTasks }] = await Promise.all([
     evaluateAllMerchantsHealthServer(auth.user.id),
     admin
-      .from("customer_success_tasks")
+      .from("cs_tasks")
       .select("id, organization_id, trigger_rule, priority, status, recommended_intervention, due_at, organization:organizations(name)")
       .in("status", ["OPEN", "IN_PROGRESS"])
       .order("created_at", { ascending: false })
