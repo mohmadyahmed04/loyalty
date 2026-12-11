@@ -1,5 +1,6 @@
 "use client";
 
+import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -26,8 +27,22 @@ export function MobileBottomNav({
 }: MobileBottomNavProps) {
   const pathname = usePathname();
   const isAr = locale === "ar";
+  const [pendingNav, setPendingNav] = React.useState<{ href: string; fromPath: string } | null>(null);
 
   if (hide) return null;
+
+  const activePendingHref =
+    pendingNav && pendingNav.fromPath === pathname ? pendingNav.href : null;
+
+  const isHrefActive = (href: string, exact = false) => {
+    const cleanHref = href.split("#")[0];
+    if (activePendingHref) {
+      return activePendingHref === cleanHref;
+    }
+    return exact
+      ? pathname === cleanHref
+      : pathname === cleanHref || pathname.startsWith(`${cleanHref}/`);
+  };
 
   if (role === "STAFF") {
     const staffItems = [
@@ -63,14 +78,13 @@ export function MobileBottomNav({
         <div className="mx-auto grid max-w-md grid-cols-3 items-end px-3 pt-1.5 pb-2">
           {staffItems.map((item) => {
             const Icon = item.icon;
-            const active = item.exact
-              ? pathname === item.href
-              : pathname.startsWith(item.href.split("#")[0]);
+            const active = isHrefActive(item.href, item.exact);
             if (item.isCenter) {
               return (
                 <Link
                   key={item.href}
                   href={item.href}
+                  onClick={() => setPendingNav({ href: item.href.split("#")[0], fromPath: pathname })}
                   className="flex flex-col items-center justify-center -mt-6"
                 >
                   <span
@@ -89,8 +103,9 @@ export function MobileBottomNav({
               <Link
                 key={item.href}
                 href={item.href}
+                onClick={() => setPendingNav({ href: item.href.split("#")[0], fromPath: pathname })}
                 className={cn(
-                  "flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-xl px-2 py-1 text-[11px] transition-colors",
+                  "flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-xl px-2 py-1 text-[11px] transition-all active:scale-95",
                   active ? "font-bold text-[#123E5C]" : "font-medium text-[#8196A5]",
                 )}
               >
@@ -155,9 +170,7 @@ export function MobileBottomNav({
       <div className="mx-auto grid max-w-lg grid-cols-5 items-end px-1.5 pt-1.5 pb-2">
         {ownerItems.map((item) => {
           const Icon = item.icon;
-          const active = item.exact
-            ? pathname === item.href
-            : pathname === item.href || pathname.startsWith(`${item.href}/`);
+          const active = isHrefActive(item.href, item.exact);
 
           if (item.isCenter) {
             return (
@@ -166,6 +179,7 @@ export function MobileBottomNav({
                 href={item.href}
                 prefetch={true}
                 aria-label={item.label}
+                onClick={() => setPendingNav({ href: item.href, fromPath: pathname })}
                 className="flex flex-col items-center justify-center -mt-6"
               >
                 <span
@@ -189,8 +203,9 @@ export function MobileBottomNav({
               href={item.href}
               prefetch={true}
               aria-current={active ? "page" : undefined}
+              onClick={() => setPendingNav({ href: item.href, fromPath: pathname })}
               className={cn(
-                "flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[11px] transition-colors",
+                "flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[11px] transition-all active:scale-95 active:bg-slate-100/70",
                 active ? "font-bold text-[#123E5C]" : "font-medium text-[#8196A5] hover:text-[#123E5C]",
               )}
             >

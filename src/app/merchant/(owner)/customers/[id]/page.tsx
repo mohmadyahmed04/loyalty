@@ -4,6 +4,12 @@ import { ArrowLeft } from "lucide-react";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { requireMerchantOwner } from "@/lib/auth/session";
 import { getRequestLocale } from "@/lib/i18n/server";
+import {
+  formatLocalizedCustomerStatus,
+  formatLocalizedLedgerEntryType,
+  formatLocalizedRewardStatus,
+  formatLocalizedRewardText,
+} from "@/lib/loyalty/localization";
 import { Button } from "@/components/ui/button";
 import { Badge, Card } from "@/components/ui/card";
 import { CustomerDetailActions } from "@/components/dashboard/customer-detail-actions";
@@ -25,32 +31,33 @@ export default async function MerchantCustomerDetailPage({
   const supabase = await createSupabaseServerClient();
   const orgId = auth.membership.organizationId;
 
-  const { data: customer } = await supabase
-    .from("customers")
-    .select("*")
-    .eq("id", id)
-    .eq("organization_id", orgId)
-    .maybeSingle();
-
-  if (!customer) {
-    notFound();
-  }
-
-  const [{ data: account }, { data: rewards }] = await Promise.all([
+  // Stage 1: fetch customer, loyalty account, and rewards concurrently
+  const [{ data: customer }, { data: account }, { data: rewards }] = await Promise.all([
+    supabase
+      .from("customers")
+      .select("id, first_name, last_name, phone_masked, phone_verified, marketing_consent, status, created_at")
+      .eq("id", id)
+      .eq("organization_id", orgId)
+      .maybeSingle(),
     supabase
       .from("loyalty_accounts")
-      .select("id, current_stamps, lifetime_stamps, total_visits, last_visit_at, program:loyalty_programs(name)")
-      .eq("customer_id", customer.id)
+      .select("id, current_stamps, lifetime_stamps, total_visits, last_visit_at, program:loyalty_programs(name, draft_offer_config)")
+      .eq("customer_id", id)
       .eq("organization_id", orgId)
       .maybeSingle(),
     supabase
       .from("rewards")
       .select("id, reward_title, status, stamps_cost, earned_at, expires_at, redeemed_at")
-      .eq("customer_id", customer.id)
+      .eq("customer_id", id)
       .eq("organization_id", orgId)
       .order("earned_at", { ascending: false }),
   ]);
 
+  if (!customer) {
+    notFound();
+  }
+
+  // Stage 2: fetch ledger, visits, and digital card concurrently
   const [{ data: ledger }, { data: visits }, { data: card }] = account
     ? await Promise.all([
         supabase
@@ -83,6 +90,8 @@ export default async function MerchantCustomerDetailPage({
       ? account.program[0]
       : account.program
     : null;
+  const offerCfg = (programObj?.draft_offer_config ?? {}) as { programType?: string };
+  const isPoints = offerCfg.programType === "POINTS";
 
   return (
     <div className="space-y-6">
@@ -98,7 +107,7 @@ export default async function MerchantCustomerDetailPage({
               {customer.first_name} {customer.last_name || ""}
             </h1>
             <Badge variant={customer.status === "ACTIVE" ? "success" : "neutral"}>
-              {customer.status}
+              {formatLocalizedCustomerStatus(customer.status, locale)}
             </Badge>
           </div>
           <p className="text-xs text-slate-500 font-mono" dir="ltr">
@@ -136,14 +145,22 @@ export default async function MerchantCustomerDetailPage({
             </p>
           </div>
           <div>
-            <p className="text-xs text-slate-500">{isAr ? "الأختام الحالية" : "Current Stamps"}</p>
+            <p className="text-xs text-slate-500">
+              {isPoints ? (isAr ? "النقاط الحالية" : "Current Points") : isAr ? "الأختام الحالية" : "Current Stamps"}
+            </p>
             <p className="mt-1 text-xl font-bold">{account?.current_stamps ?? 0}</p>
           </div>
           <div>
             <p className="text-xs text-slate-500">{isAr ? "إجمالي الزيارات" : "Lifetime Visits"}</p>
             <p className="mt-1 text-xl font-bold">{account?.total_visits ?? 0}</p>
             <p className="text-[10px] text-slate-400">
-              {isAr ? `${account?.lifetime_stamps ?? 0} ختم تراكمي` : `${account?.lifetime_stamps ?? 0} lifetime stamps`}
+              {isPoints
+                ? isAr
+                  ? `${account?.lifetime_stamps ?? 0} نقطة تراكمية`
+                  : `${account?.lifetime_stamps ?? 0} lifetime points`
+                : isAr
+                  ? `${account?.lifetime_stamps ?? 0} ختم تراكمي`
+                  : `${account?.lifetime_stamps ?? 0} lifetime stamps`}
             </p>
           </div>
           <div>
@@ -188,13 +205,13 @@ export default async function MerchantCustomerDetailPage({
                   <div key={v.id} className="flex items-center justify-between py-2.5 text-xs">
                     <div>
                       <p className="font-medium text-slate-900">
-                        +{v.stamps_awarded} {isAr ? "ختم" : "stamp(s)"}
+                        +{v.stamps_awarded} {isPoints ? (isAr ? "نقطة" : "pts") : isAr ? "ختم" : "stamp(s)"}
                         {branchObj?.name ? ` • ${branchObj.name}` : ""}
                       </p>
                       <p className="text-slate-400">{formatDateTime(v.visited_at, locale)}</p>
                     </div>
                     <Badge variant={v.status === "CONFIRMED" ? "success" : "neutral"}>
-                      {v.status}
+                      {v.status === "CONFIRMED" ? (isAr ? "مؤكدة" : "CONFIRMED") : v.status}
                     </Badge>
                   </div>
                 );
@@ -216,7 +233,9 @@ export default async function MerchantCustomerDetailPage({
               {rewards.map((rw) => (
                 <div key={rw.id} className="flex items-center justify-between py-2.5 text-xs">
                   <div>
-                    <p className="font-semibold text-slate-900">{rw.reward_title}</p>
+                    <p className="font-semibold text-slate-900">
+                      {formatLocalizedRewardText(rw.reward_title, locale)}
+                    </p>
                     <p className="text-slate-500">
                       {rw.redeemed_at
                         ? `${isAr ? "استُبدلت" : "Redeemed"}: ${formatDateTime(rw.redeemed_at, locale)}`
@@ -224,7 +243,7 @@ export default async function MerchantCustomerDetailPage({
                     </p>
                   </div>
                   <Badge variant={rw.status === "AVAILABLE" ? "success" : "neutral"}>
-                    {rw.status}
+                    {formatLocalizedRewardStatus(rw.status, locale)}
                   </Badge>
                 </div>
               ))}
@@ -234,7 +253,7 @@ export default async function MerchantCustomerDetailPage({
 
         <Card className="p-5 space-y-3">
           <h2 className="text-sm font-semibold text-slate-900">
-            {isAr ? "سجل الأختام" : "Immutable Ledger History"}
+            {isAr ? "سجل الأختام والنقاط" : "Immutable Ledger History"}
           </h2>
           {!ledger || ledger.length === 0 ? (
             <p className="text-xs text-slate-500">
@@ -245,14 +264,18 @@ export default async function MerchantCustomerDetailPage({
               {ledger.map((item) => (
                 <div key={item.id} className="flex items-center justify-between py-2.5 text-xs">
                   <div>
-                    <p className="font-medium text-slate-800">{item.entry_type}</p>
+                    <p className="font-medium text-slate-800">
+                      {formatLocalizedLedgerEntryType(item.entry_type, locale, isPoints)}
+                    </p>
                     <p className="text-slate-400">{formatDateTime(item.created_at, locale)}</p>
                   </div>
                   <div className="text-end">
                     <span className="font-semibold">
                       {item.stamps_delta > 0 ? `+${item.stamps_delta}` : item.stamps_delta}
                     </span>
-                    <p className="text-[11px] text-slate-400">Bal: {item.balance_after}</p>
+                    <p className="text-[11px] text-slate-400">
+                      {isAr ? `الرصيد: ${item.balance_after}` : `Bal: ${item.balance_after}`}
+                    </p>
                   </div>
                 </div>
               ))}

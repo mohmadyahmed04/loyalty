@@ -4,6 +4,7 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { Info, KeyRound, Loader2, Lock, ShieldCheck, UserPlus } from "lucide-react";
 import type { CardDesignConfig } from "@/lib/loyalty/types";
+import { formatLocalizedRewardText } from "@/lib/loyalty/localization";
 import { buildHumanReadableOfferSummary } from "@/lib/loyalty/schemas";
 import { LoyaltyCardPreview } from "@/components/loyalty/loyalty-card-preview";
 import { Button } from "@/components/ui/button";
@@ -337,7 +338,9 @@ export function JoinEnrollmentClient({
         {/* Offer & Auth/Registration Card */}
         <Card className="p-5 sm:p-6 space-y-5">
           <div className="rounded-xl bg-zinc-50 border border-zinc-200/80 p-3.5 text-xs space-y-1">
-            <p className="font-semibold text-slate-900">{version.reward_title}</p>
+            <p className="font-semibold text-slate-900">
+              {formatLocalizedRewardText(version.reward_title, locale)}
+            </p>
             <p className="text-slate-600 leading-relaxed">{version.reward_description}</p>
             <p className="text-indigo-700 font-medium pt-1">{offerSummary}</p>
           </div>

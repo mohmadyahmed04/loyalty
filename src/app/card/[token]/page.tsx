@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { cache } from "react";
 import Link from "next/link";
 import QRCode from "qrcode";
 import { ShieldAlert } from "lucide-react";
@@ -15,6 +16,14 @@ import { Button } from "@/components/ui/button";
 
 export const dynamic = "force-dynamic";
 
+const fetchCustomerCardByTokenCached = cache(async (token: string) => {
+  const admin = createSupabaseAdminClient();
+  const { data } = await admin.rpc("get_customer_card_by_access_digest", {
+    p_access_token_digest: sha256Hex(token),
+  });
+  return data;
+});
+
 export async function generateMetadata({
   params,
 }: {
@@ -29,10 +38,7 @@ export async function generateMetadata({
     };
   }
 
-  const admin = createSupabaseAdminClient();
-  const { data } = await admin.rpc("get_customer_card_by_access_digest", {
-    p_access_token_digest: sha256Hex(token),
-  });
+  const data = await fetchCustomerCardByTokenCached(token);
 
   if (!data || !data.organization) {
     return {
@@ -111,11 +117,7 @@ export default async function CustomerDigitalCardPage({
     return <InvalidCardLinkView />;
   }
 
-  const accessTokenDigest = sha256Hex(token);
-  const admin = createSupabaseAdminClient();
-  const { data } = await admin.rpc("get_customer_card_by_access_digest", {
-    p_access_token_digest: accessTokenDigest,
-  });
+  const data = await fetchCustomerCardByTokenCached(token);
 
   if (!data || !data.card) {
     return <InvalidCardLinkView />;

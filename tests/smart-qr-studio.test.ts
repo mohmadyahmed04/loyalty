@@ -4,14 +4,22 @@ import {
   buildBrandedQrSvg,
   buildEnrollmentUrlWithSource,
   buildSmartQrCopy,
-  decodeQrFromRgbaBuffer,
   evaluateQrDesignSafety,
-  formatLocalizedRewardText,
   getDefaultQrTemplateForCategory,
   inheritMerchantBrandPalette,
+  POSTER_FORMAT_SPECS,
   QR_TEMPLATES,
   QR_VISUAL_STYLES,
 } from "../src/lib/qr/smart-qr-engine";
+import {
+  formatLocalizedCustomerStatus,
+  formatLocalizedLedgerEntryType,
+  formatLocalizedProgramStatus,
+  formatLocalizedRewardStatus,
+  formatLocalizedRewardText,
+  formatLocalizedSubscriptionStatus,
+} from "../src/lib/loyalty/localization";
+import { decodeQrFromRgbaBufferAsync } from "../src/lib/qr/qr-verifier";
 import { FORMAT_DIMENSIONS } from "../src/lib/qr/poster-renderer";
 
 describe("Recall Smart QR Studio — Engine, Copy, Contrast & Decoding Reliability", () => {
@@ -88,7 +96,7 @@ describe("Recall Smart QR Studio — Engine, Copy, Contrast & Decoding Reliabili
     expect(oversizedLogo.safe).toBe(false);
   });
 
-  it("inherits safe merchant palette and generates valid SVG + ZXing-decodable QR matrix", () => {
+  it("inherits safe merchant palette and generates valid SVG (responsive & export) + ZXing-decodable QR matrix", async () => {
     const tpl = QR_TEMPLATES[0];
     const inherited = inheritMerchantBrandPalette(tpl, {
       backgroundColor: "#FAF7F2", // light background should NOT be used as QR foreground
@@ -98,16 +106,31 @@ describe("Recall Smart QR Studio — Engine, Copy, Contrast & Decoding Reliabili
     expect(inherited.accent).toBe("#854D0E");
 
     const targetUrl = "https://loyalty-project-delta.vercel.app/join/shop-n198?src=counter";
-    const svg = buildBrandedQrSvg({
+    const exportSvg = buildBrandedQrSvg({
       url: targetUrl,
       foreground: inherited.qrFg,
       background: "#FFFFFF",
       moduleStyle: "rounded",
       finderStyle: "rounded",
       quietZoneModules: 4,
+      responsive: false,
     });
-    expect(svg).toContain("<svg");
-    expect(svg).toContain('fill="#FFFFFF"');
+    expect(exportSvg).toContain("<svg");
+    expect(exportSvg).toContain('fill="#FFFFFF"');
+    expect(exportSvg).toMatch(/width="\d+"\s+height="\d+"/);
+
+    const responsiveSvg = buildBrandedQrSvg({
+      url: targetUrl,
+      foreground: inherited.qrFg,
+      background: "#FFFFFF",
+      moduleStyle: "square",
+      finderStyle: "square",
+      quietZoneModules: 4,
+      responsive: true,
+    });
+    expect(responsiveSvg).toContain('style="width:100%;height:100%;display:block"');
+    const svgOpenTag = responsiveSvg.split(">")[0];
+    expect(svgOpenTag).not.toMatch(/\swidth="\d+"/);
 
     // Rasterize deterministic QR matrix into RGBA buffer and decode via ZXing
     const qr = QRCode.create(targetUrl, { errorCorrectionLevel: "H" });
@@ -132,16 +155,24 @@ describe("Recall Smart QR Studio — Engine, Copy, Contrast & Decoding Reliabili
         }
       }
     }
-    const decoded = decodeQrFromRgbaBuffer(rgba, total, total);
+    const decoded = await decodeQrFromRgbaBufferAsync(rgba, total, total);
     expect(decoded).toBe(targetUrl);
   });
 
-  it("normalizes raw/mixed reward enums and reversed percentages into natural Arabic and English", () => {
+  it("normalizes raw/mixed reward enums, reversed percentages, and statuses into natural Arabic and English", () => {
     expect(formatLocalizedRewardText("discount %15", "ar")).toBe("خصم 15%");
     expect(formatLocalizedRewardText("discount 15%", "en")).toBe("a 15% discount");
+    expect(formatLocalizedRewardText("15% off", "ar")).toBe("خصم 15%");
     expect(formatLocalizedRewardText("fixed_discount 50", "ar")).toBe("خصم 50 ج.م");
     expect(formatLocalizedRewardText("free_product", "ar")).toBe("منتج مجاني");
     expect(formatLocalizedRewardText("free_service", "en")).toBe("a free service");
+    expect(formatLocalizedRewardText("bogo", "ar")).toBe("اشترِ واحد واحصل على الثاني مجاناً");
+
+    expect(formatLocalizedProgramStatus("PUBLISHED", "ar")).toBe("منشور");
+    expect(formatLocalizedSubscriptionStatus("ACTIVE", "ar")).toBe("نشط");
+    expect(formatLocalizedRewardStatus("AVAILABLE", "ar")).toBe("جاهزة للاستبدال");
+    expect(formatLocalizedCustomerStatus("ACTIVE", "ar")).toBe("نشط");
+    expect(formatLocalizedLedgerEntryType("REWARD_REDEEMED", "ar")).toBe("استبدال مكافأة");
 
     const copy = buildSmartQrCopy(
       { programType: "VISITS", requiredVisits: 4, rewardTitle: "discount %15" },
@@ -152,13 +183,15 @@ describe("Recall Smart QR Studio — Engine, Copy, Contrast & Decoding Reliabili
     expect(copy).not.toContain("%15");
   });
 
-  it("defines exact export dimensions for all supported formats and 4 safe visual styles", () => {
+  it("defines authoritative specs and export dimensions for all 7 formats and 4 safe visual styles", () => {
     expect(QR_VISUAL_STYLES.map((s) => s.labelAr)).toEqual(["كلاسيكي", "ناعم", "بسيط", "أنيق"]);
+    expect(Object.keys(POSTER_FORMAT_SPECS)).toHaveLength(7);
     expect(FORMAT_DIMENSIONS.square_1080x1080).toEqual([1080, 1080]);
     expect(FORMAT_DIMENSIONS.story_1080x1920).toEqual([1080, 1920]);
     expect(FORMAT_DIMENSIONS.poster_a4).toEqual([2480, 3508]);
     expect(FORMAT_DIMENSIONS.poster_a5).toEqual([1748, 2480]);
     expect(FORMAT_DIMENSIONS.countertop).toEqual([1500, 2100]);
+    expect(FORMAT_DIMENSIONS.table_tent).toEqual([1500, 2100]);
     expect(FORMAT_DIMENSIONS.standalone).toEqual([1200, 1200]);
   });
 });

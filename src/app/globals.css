@@ -94,7 +94,11 @@ body {
   font-family: var(--font-ibm-plex-arabic), var(--font-plus-jakarta), sans-serif;
 }
 
-/* Print stylesheet for printable counter QR display */
+/* Print stylesheet for isolated poster printing and printable counter displays */
+#recall-print-portal {
+  display: none;
+}
+
 @media print {
   .no-print {
     display: none !important;
@@ -102,5 +106,31 @@ body {
   .print-only-card {
     box-shadow: none !important;
     border: 1px solid #d4d4d8 !important;
+  }
+  body.recall-printing-poster > *:not(#recall-print-portal) {
+    display: none !important;
+  }
+  body.recall-printing-poster {
+    background: #ffffff !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  body.recall-printing-poster #recall-print-portal {
+    display: flex !important;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-height: 100vh;
+    padding: 8mm;
+    background: #ffffff;
+  }
+  body.recall-printing-poster #recall-print-portal img {
+    max-width: 100%;
+    max-height: 95vh;
+    width: auto;
+    height: auto;
+    object-fit: contain;
+    display: block;
+    page-break-inside: avoid;
   }
 }

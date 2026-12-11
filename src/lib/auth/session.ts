@@ -55,26 +55,50 @@ export const getAuthContext = cache(async (): Promise<AuthContext | null> => {
   }
 
   const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  let userId: string | null = null;
+  let userEmail: string | null = null;
+  let userFullNameMeta: string | null = null;
 
-  if (!user) {
-    return null;
+  try {
+    const claimsResult = await supabase.auth.getClaims();
+    const claims = claimsResult.data?.claims as
+      | { sub?: string; email?: string; user_metadata?: { full_name?: string } }
+      | undefined;
+    if (!claimsResult.error && claims?.sub) {
+      userId = claims.sub;
+      userEmail = typeof claims.email === "string" ? claims.email : null;
+      userFullNameMeta =
+        typeof claims.user_metadata?.full_name === "string" ? claims.user_metadata.full_name : null;
+    }
+  } catch {
+    // Fall back to getUser() below
+  }
+
+  if (!userId) {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) {
+      return null;
+    }
+    userId = user.id;
+    userEmail = user.email ?? null;
+    userFullNameMeta =
+      typeof user.user_metadata?.full_name === "string" ? user.user_metadata.full_name : null;
   }
 
   const [{ data: profile }, { data: memberships }] = await Promise.all([
     supabase
       .from("profiles")
       .select("user_id, email, full_name, preferred_locale, platform_role")
-      .eq("user_id", user.id)
+      .eq("user_id", userId)
       .maybeSingle(),
     supabase
       .from("organization_memberships")
       .select(
         "id, organization_id, role, default_branch_id, status, organization:organizations(id, name, slug, category, logo_url, address, phone_e164, preferred_language, status)",
       )
-      .eq("user_id", user.id)
+      .eq("user_id", userId)
       .eq("status", "ACTIVE")
       .order("created_at", { ascending: true }),
   ]);
@@ -106,13 +130,13 @@ export const getAuthContext = cache(async (): Promise<AuthContext | null> => {
 
   return {
     user: {
-      id: user.id,
-      email: user.email ?? null,
+      id: userId,
+      email: userEmail,
     },
     profile: {
-      user_id: user.id,
-      email: profile?.email ?? user.email ?? null,
-      full_name: profile?.full_name ?? user.user_metadata?.full_name ?? null,
+      user_id: userId,
+      email: profile?.email ?? userEmail ?? null,
+      full_name: profile?.full_name ?? userFullNameMeta ?? null,
       preferred_locale: profile?.preferred_locale === "ar" ? "ar" : "en",
       platform_role: profile?.platform_role === "PLATFORM_ADMIN" ? "PLATFORM_ADMIN" : "USER",
     },

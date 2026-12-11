@@ -3,6 +3,7 @@
 import * as React from "react";
 import { Sparkles, CheckCircle2 } from "lucide-react";
 import type { CardDesignConfig, LoyaltyOfferConfig } from "@/lib/loyalty/types";
+import { formatLocalizedRewardText } from "@/lib/loyalty/localization";
 import { StampIcon } from "./stamp-icon";
 import { cn } from "@/lib/utils";
 
@@ -338,7 +339,7 @@ export function LoyaltyCardPreview({
                 className="text-xs font-bold truncate"
                 style={{ color: design.primaryTextColor }}
               >
-                {design.rewardBadgeText || offer.rewardTitle}
+                {design.rewardBadgeText || formatLocalizedRewardText(offer.rewardTitle, locale)}
               </p>
             </div>
           </div>

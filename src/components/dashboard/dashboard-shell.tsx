@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { BRAND_CONFIG, type AppLocale } from "@/config/brand";
 import { DICTIONARIES } from "@/lib/i18n/dictionaries";
+import { formatLocalizedSubscriptionStatus } from "@/lib/loyalty/localization";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { RecallMark } from "@/components/brand/recall-logo";
 import { MobileBottomNav } from "@/components/dashboard/mobile-bottom-nav";
@@ -186,7 +187,7 @@ export function DashboardShell({
                   : "danger"
             }
           >
-            {subscriptionStatus}
+            {formatLocalizedSubscriptionStatus(subscriptionStatus, locale)}
           </Badge>
         </div>
         <div className="flex items-center justify-between">
@@ -235,7 +236,7 @@ export function DashboardShell({
                   ? isAr
                     ? "اشتراك نشط"
                     : "Active Plan"
-                  : subscriptionStatus}
+                  : formatLocalizedSubscriptionStatus(subscriptionStatus, locale)}
               </p>
             </div>
           </Link>

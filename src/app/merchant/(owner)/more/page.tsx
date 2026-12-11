@@ -19,6 +19,7 @@ import {
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getMerchantEntitlements, requireMerchantOwner } from "@/lib/auth/session";
 import { getRequestLocale } from "@/lib/i18n/server";
+import { formatLocalizedSubscriptionStatus } from "@/lib/loyalty/localization";
 import { LanguageToggle } from "@/components/layout/language-toggle";
 import { MoreSignOutButton } from "@/components/merchant/more-signout-button";
 import { Badge, Card } from "@/components/ui/card";
@@ -100,7 +101,7 @@ export default async function MerchantMorePage() {
           href: "/merchant/subscription",
           label: isAr ? "الباقة الحالية والتجديد وسجل المدفوعات" : "Current Plan, Renewal & Payments",
           icon: Receipt,
-          badge: entitlements.status,
+          badge: formatLocalizedSubscriptionStatus(entitlements.status, locale),
         },
       ],
     },
@@ -111,7 +112,7 @@ export default async function MerchantMorePage() {
             items: [
               {
                 href: studioHref,
-                label: "Recall Advisor",
+                label: isAr ? "مستشار الولاء" : "Recall Advisor",
                 icon: Sparkles,
               },
               {

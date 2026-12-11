@@ -1,13 +1,8 @@
 import QRCode from "qrcode";
-import {
-  BinaryBitmap,
-  DecodeHintType,
-  BarcodeFormat,
-  HybridBinarizer,
-  QRCodeReader,
-  RGBLuminanceSource,
-} from "@zxing/library";
 import type { BusinessCategory, CardDesignConfig, LoyaltyOfferConfig } from "@/lib/loyalty/types";
+import { formatLocalizedRewardText } from "@/lib/loyalty/localization";
+
+export { formatLocalizedRewardText };
 
 export type QrTemplateId =
   | "warm_cozy"
@@ -28,6 +23,113 @@ export type QrPreviewFormat =
   | "square_1080x1080"
   | "table_tent"
   | "standalone";
+
+export interface PosterFormatSpec {
+  id: QrPreviewFormat;
+  labelAr: string;
+  labelEn: string;
+  logicalWidth: number;
+  logicalHeight: number;
+  exportWidth: number;
+  exportHeight: number;
+  printPageCss: string;
+  previewMaxWidthPx: number;
+  previewRatio: string;
+}
+
+/**
+ * Single authoritative design specification separating:
+ * - Logical poster dimensions
+ * - High-resolution export dimensions
+ * - Physical print page proportions
+ * - Responsive mobile/desktop preview sizing
+ */
+export const POSTER_FORMAT_SPECS: Record<QrPreviewFormat, PosterFormatSpec> = {
+  countertop: {
+    id: "countertop",
+    labelAr: "ستاند كاشير",
+    labelEn: "Countertop",
+    logicalWidth: 1500,
+    logicalHeight: 2100,
+    exportWidth: 1500,
+    exportHeight: 2100,
+    printPageCss: "A5 portrait",
+    previewMaxWidthPx: 340,
+    previewRatio: "3 / 4",
+  },
+  poster_a4: {
+    id: "poster_a4",
+    labelAr: "بوستر A4",
+    labelEn: "A4 Poster",
+    logicalWidth: 2480,
+    logicalHeight: 3508,
+    exportWidth: 2480,
+    exportHeight: 3508,
+    printPageCss: "A4 portrait",
+    previewMaxWidthPx: 340,
+    previewRatio: "210 / 297",
+  },
+  poster_a5: {
+    id: "poster_a5",
+    labelAr: "بوستر A5",
+    labelEn: "A5 Poster",
+    logicalWidth: 1748,
+    logicalHeight: 2480,
+    exportWidth: 1748,
+    exportHeight: 2480,
+    printPageCss: "A5 portrait",
+    previewMaxWidthPx: 340,
+    previewRatio: "148 / 210",
+  },
+  square_1080x1080: {
+    id: "square_1080x1080",
+    labelAr: "بوست سوشيال",
+    labelEn: "Social Post",
+    logicalWidth: 1080,
+    logicalHeight: 1080,
+    exportWidth: 1080,
+    exportHeight: 1080,
+    printPageCss: "auto",
+    previewMaxWidthPx: 340,
+    previewRatio: "1 / 1",
+  },
+  story_1080x1920: {
+    id: "story_1080x1920",
+    labelAr: "ستوري إنستجرام",
+    labelEn: "IG Story",
+    logicalWidth: 1080,
+    logicalHeight: 1920,
+    exportWidth: 1080,
+    exportHeight: 1920,
+    printPageCss: "auto",
+    previewMaxWidthPx: 290,
+    previewRatio: "9 / 16",
+  },
+  table_tent: {
+    id: "table_tent",
+    labelAr: "ستاند طاولة",
+    labelEn: "Table Tent",
+    logicalWidth: 1500,
+    logicalHeight: 2100,
+    exportWidth: 1500,
+    exportHeight: 2100,
+    printPageCss: "A5 portrait",
+    previewMaxWidthPx: 340,
+    previewRatio: "3 / 4",
+  },
+  standalone: {
+    id: "standalone",
+    labelAr: "كود QR فقط",
+    labelEn: "QR Only",
+    logicalWidth: 1200,
+    logicalHeight: 1200,
+    exportWidth: 1200,
+    exportHeight: 1200,
+    printPageCss: "auto",
+    previewMaxWidthPx: 280,
+    previewRatio: "1 / 1",
+  },
+};
 
 export type QrAttributionSource =
   | "default"
@@ -235,54 +337,7 @@ export const QR_VISUAL_STYLES: Array<{
   { id: "elegant", labelAr: "أنيق", labelEn: "Elegant", moduleStyle: "rounded", finderStyle: "dots" },
 ];
 
-/**
- * Normalizes raw/mixed reward strings (e.g. "discount %15", "free_product")
- * into clean, natural Arabic or English display text.
- */
-export function formatLocalizedRewardText(
-  rawReward: string | null | undefined,
-  locale: "ar" | "en",
-): string {
-  const raw = (rawReward || "").trim();
-  if (!raw) {
-    return locale === "ar" ? "مكافأتك المجانية" : "your free reward";
-  }
-
-  const lower = raw.toLowerCase();
-
-  // Handle fixed EGP discounts like "fixed_discount 50", "discount 50 egp", "خصم 50 جنيه"
-  const fixedMatch = raw.match(
-    /(?:fixed_discount|discount|خصم)\s*[:\-]?\s*(\d+(?:\.\d+)?)\s*(?:egp|ج\.م|جنيه|le)\b/i,
-  ) || (lower.startsWith("fixed_discount") ? raw.match(/(\d+(?:\.\d+)?)/) : null);
-  if (fixedMatch && !raw.includes("%")) {
-    const amt = fixedMatch[1];
-    return locale === "ar" ? `خصم ${amt} ج.م` : `${amt} EGP discount`;
-  }
-
-  // Handle percentage discounts like "discount %15", "discount 15%", "percentage_discount 15", "خصم %15"
-  const pctMatch =
-    raw.match(/(?:percentage_discount|discount|خصم)\s*[:\-]?\s*%\s*(\d+(?:\.\d+)?)/i) ||
-    raw.match(/(?:percentage_discount|discount|خصم)\s*[:\-]?\s*(\d+(?:\.\d+)?)\s*%/i) ||
-    (lower.includes("percentage_discount") ? raw.match(/(\d+(?:\.\d+)?)/) : null) ||
-    raw.match(/^%?\s*(\d+(?:\.\d+)?)\s*%\s*(?:discount|off|خصم)?$/i);
-  if (pctMatch) {
-    const pct = pctMatch[1];
-    return locale === "ar" ? `خصم ${pct}%` : `a ${pct}% discount`;
-  }
-
-  if (lower === "free_product" || lower === "free product") {
-    return locale === "ar" ? "منتج مجاني" : "a free product";
-  }
-  if (lower === "free_service" || lower === "free service") {
-    return locale === "ar" ? "خدمة مجانية" : "a free service";
-  }
-  if (lower === "promo_credit" || lower === "promotional_credit" || lower === "credit") {
-    return locale === "ar" ? "رصيد هدية" : "promotional credit";
-  }
-
-  // Fix reversed Arabic percentage like "%15" -> "15%"
-  return raw.replace(/%(\d+(?:\.\d+)?)/g, "$1%");
-}
+// formatLocalizedRewardText is re-exported from @/lib/loyalty/localization
 
 export function buildSmartQrCopy(
   offer: Partial<LoyaltyOfferConfig> | null | undefined,
@@ -404,6 +459,8 @@ export interface BrandedQrOptions {
   showLogo?: boolean;
   logoScalePct?: number; // 12..20
   logoDataUrl?: string | null;
+  /** When true, omits fixed pixel width/height attributes so inline DOM previews scale strictly to container */
+  responsive?: boolean;
 }
 
 function isFinderModule(row: number, col: number, size: number): boolean {
@@ -510,49 +567,16 @@ export function buildBrandedQrSvg(opts: BrandedQrOptions): string {
     `;
   }
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${viewBoxSize} ${viewBoxSize}" width="${viewBoxSize}" height="${viewBoxSize}" shape-rendering="geometricPrecision">
+  const sizeAttrs = opts.responsive
+    ? `style="width:100%;height:100%;display:block" preserveAspectRatio="xMidYMid meet"`
+    : `width="${viewBoxSize}" height="${viewBoxSize}"`;
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${viewBoxSize} ${viewBoxSize}" ${sizeAttrs} shape-rendering="geometricPrecision">
     <rect width="${viewBoxSize}" height="${viewBoxSize}" fill="${opts.background}" />
     ${paths.join("")}
     ${finderSvgs.join("")}
     ${logoSvg}
   </svg>`;
-}
-
-export function decodeQrFromRgbaBuffer(
-  rgba: Uint8ClampedArray,
-  width: number,
-  height: number,
-): string | null {
-  try {
-    const packed = new Int32Array(width * height);
-    for (let i = 0, j = 0; j < packed.length; i += 4, j++) {
-      packed[j] = (rgba[i] << 16) | (rgba[i + 1] << 8) | rgba[i + 2];
-    }
-    const source = new RGBLuminanceSource(packed, width, height);
-    const bitmap = new BinaryBitmap(new HybridBinarizer(source));
-    const hints = new Map<DecodeHintType, unknown>();
-    hints.set(DecodeHintType.TRY_HARDER, true);
-    hints.set(DecodeHintType.POSSIBLE_FORMATS, [BarcodeFormat.QR_CODE]);
-    const reader = new QRCodeReader();
-    const result = reader.decode(bitmap, hints);
-    return result.getText();
-  } catch {
-    return null;
-  }
-}
-
-export function validateCompositeQrCanvas(
-  canvas: HTMLCanvasElement,
-  expectedUrl: string,
-): { ok: boolean; decodedUrl: string | null } {
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return { ok: false, decodedUrl: null };
-  const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-  const decoded = decodeQrFromRgbaBuffer(imgData.data, canvas.width, canvas.height);
-  return {
-    ok: decoded === expectedUrl,
-    decodedUrl: decoded,
-  };
 }
 
 export function inheritMerchantBrandPalette(

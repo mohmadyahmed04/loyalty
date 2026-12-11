@@ -14,7 +14,7 @@ import {
   RetentionValueDashboard,
   type SegmentCustomerPreview,
 } from "@/components/merchant/retention-value-dashboard";
-import { RoiSimulator } from "@/components/loyalty/roi-simulator";
+import { RoiSimulatorLazy } from "@/components/loyalty/roi-simulator-lazy";
 
 export const dynamic = "force-dynamic";
 
@@ -133,6 +133,7 @@ export default async function MerchantAnalyticsPage({
             <Link
               key={key}
               href={`/merchant/analytics?range=${key}`}
+              prefetch={false}
               className={`rounded-lg px-3 py-1.5 font-medium transition-colors ${
                 range === key
                   ? "bg-[#123E5C] text-white"
@@ -174,7 +175,7 @@ export default async function MerchantAnalyticsPage({
       )}
 
       {entitlements.operational && (
-        <RoiSimulator
+        <RoiSimulatorLazy
           locale={locale}
           initialRequiredVisits={Number(offerCfg.requiredVisits ?? 6)}
         />
