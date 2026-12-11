@@ -11,15 +11,22 @@ import {
   Copy,
   Download,
   ExternalLink,
+  Loader2,
   Lock,
+  Palette,
   Printer,
   QrCode,
   RotateCcw,
+  Share2,
   ShieldCheck,
-  Sparkles,
 } from "lucide-react";
 import type { AppLocale } from "@/config/brand";
-import type { BusinessCategory, CardDesignConfig, LoyaltyOfferConfig, ProgramStatus } from "@/lib/loyalty/types";
+import type {
+  BusinessCategory,
+  CardDesignConfig,
+  LoyaltyOfferConfig,
+  ProgramStatus,
+} from "@/lib/loyalty/types";
 import {
   buildBrandedQrSvg,
   buildEnrollmentUrlWithSource,
@@ -27,15 +34,18 @@ import {
   evaluateQrDesignSafety,
   getDefaultQrTemplateForCategory,
   inheritMerchantBrandPalette,
+  inlineImageAsDataUrl,
   QR_CTA_OPTIONS,
   QR_SOURCE_OPTIONS,
   QR_TEMPLATES,
+  QR_VISUAL_STYLES,
   validateCompositeQrCanvas,
   type QrAttributionSource,
   type QrFinderStyle,
   type QrModuleStyle,
   type QrPreviewFormat,
   type QrTemplateId,
+  type QrVisualStyleId,
 } from "@/lib/qr/smart-qr-engine";
 import { Button } from "@/components/ui/button";
 import { Badge, Card } from "@/components/ui/card";
@@ -82,15 +92,14 @@ const FORMAT_OPTIONS: Array<{
   id: QrPreviewFormat;
   labelAr: string;
   labelEn: string;
-  dims?: string;
 }> = [
-  { id: "countertop", labelAr: "ستاند كاشير", labelEn: "Countertop", dims: "1500×2100" },
-  { id: "poster_a4", labelAr: "بوستر A4", labelEn: "A4 Poster", dims: "2480×3508" },
-  { id: "poster_a5", labelAr: "بوستر A5", labelEn: "A5 Poster", dims: "1748×2480" },
-  { id: "square_1080x1080", labelAr: "بوست سوشيال", labelEn: "Social Square", dims: "1080×1080" },
-  { id: "story_1080x1920", labelAr: "ستوري إنستجرام", labelEn: "IG Story", dims: "1080×1920" },
-  { id: "table_tent", labelAr: "ستاند طاولة", labelEn: "Table Tent", dims: "1500×2100" },
-  { id: "standalone", labelAr: "كود QR فقط", labelEn: "Standalone QR", dims: "1200×1200 / SVG" },
+  { id: "countertop", labelAr: "ستاند كاشير", labelEn: "Countertop" },
+  { id: "poster_a4", labelAr: "بوستر A4", labelEn: "A4 Poster" },
+  { id: "poster_a5", labelAr: "بوستر A5", labelEn: "A5 Poster" },
+  { id: "square_1080x1080", labelAr: "بوست سوشيال", labelEn: "Social Post" },
+  { id: "story_1080x1920", labelAr: "ستوري إنستجرام", labelEn: "IG Story" },
+  { id: "table_tent", labelAr: "ستاند طاولة", labelEn: "Table Tent" },
+  { id: "standalone", labelAr: "كود QR فقط", labelEn: "QR Only" },
 ];
 
 export function SmartQrStudio({
@@ -101,13 +110,13 @@ export function SmartQrStudio({
   subscriptionOperational,
 }: SmartQrStudioProps) {
   const isAr = locale === "ar";
-  const storageKey = `recall_smart_qr_draft_v1_${program.id}`;
+  const storageKey = `recall_smart_qr_draft_v2_${program.id}`;
 
   const defaultTemplateId = getDefaultQrTemplateForCategory(organization.category);
   const defaultTemplate =
     QR_TEMPLATES.find((t) => t.id === defaultTemplateId) ?? QR_TEMPLATES[0];
   const inherited = inheritMerchantBrandPalette(defaultTemplate, program.design);
-  const effectiveLogo = program.design.logoUrl || organization.logoUrl || null;
+  const effectiveLogoUrl = program.design.logoUrl || organization.logoUrl || null;
 
   const [templateId, setTemplateId] = React.useState<QrTemplateId>(defaultTemplate.id);
   const [headline, setHeadline] = React.useState<string>(
@@ -126,16 +135,44 @@ export function SmartQrStudio({
   const [finderStyle, setFinderStyle] = React.useState<QrFinderStyle>(
     defaultTemplate.finderStyle,
   );
-  const [showLogo, setShowLogo] = React.useState<boolean>(Boolean(effectiveLogo));
-  const [logoScalePct, setLogoScalePct] = React.useState<number>(16);
+  const [showLogo, setShowLogo] = React.useState<boolean>(Boolean(effectiveLogoUrl));
+  const [logoScalePct, setLogoScalePct] = React.useState<number>(15);
   const [source, setSource] = React.useState<QrAttributionSource>("counter");
   const [previewFormat, setPreviewFormat] = React.useState<QrPreviewFormat>("countertop");
+
+  const [customizeOpen, setCustomizeOpen] = React.useState<boolean>(false);
   const [advancedOpen, setAdvancedOpen] = React.useState<boolean>(false);
 
+  // Inlined data URL for logo so SVG -> Canvas export & ZXing never taint or fail
+  const [logoDataUrl, setLogoDataUrl] = React.useState<string | null>(
+    effectiveLogoUrl?.startsWith("data:") ? effectiveLogoUrl : null,
+  );
+
   const [copied, setCopied] = React.useState(false);
-  const [exporting, setExporting] = React.useState(false);
-  const [scanVerified, setScanVerified] = React.useState<"pending" | "ok" | "fail">("pending");
-  const [exportError, setExportError] = React.useState<string | null>(null);
+  const [actionState, setActionState] = React.useState<"idle" | "preparing" | "ready" | "error">("idle");
+  const [actionMessage, setActionMessage] = React.useState<string | null>(null);
+  const [fallbackAssetUrl, setFallbackAssetUrl] = React.useState<string | null>(null);
+  const [scanStatus, setScanStatus] = React.useState<"checking" | "verified" | "needs_fix" | "error">("checking");
+
+  const actionBusyRef = React.useRef(false);
+
+  React.useEffect(() => {
+    let cancelled = false;
+    async function loadLogo() {
+      if (!effectiveLogoUrl) {
+        setLogoDataUrl(null);
+        return;
+      }
+      const dataUrl = await inlineImageAsDataUrl(effectiveLogoUrl);
+      if (!cancelled) {
+        setLogoDataUrl(dataUrl);
+      }
+    }
+    void loadLogo();
+    return () => {
+      cancelled = true;
+    };
+  }, [effectiveLogoUrl]);
 
   // Restore saved draft if present
   React.useEffect(() => {
@@ -154,7 +191,7 @@ export function SmartQrStudio({
         if (d.moduleStyle) setModuleStyle(d.moduleStyle);
         if (d.finderStyle) setFinderStyle(d.finderStyle);
         if (typeof d.showLogo === "boolean") setShowLogo(d.showLogo);
-        if (typeof d.logoScalePct === "number") setLogoScalePct(d.logoScalePct);
+        if (typeof d.logoScalePct === "number") setLogoScalePct(Math.min(18, Math.max(12, d.logoScalePct)));
         if (d.source) setSource(d.source);
       });
     } catch {
@@ -199,10 +236,19 @@ export function SmartQrStudio({
     source,
   ]);
 
+  React.useEffect(() => {
+    return () => {
+      if (fallbackAssetUrl) {
+        URL.revokeObjectURL(fallbackAssetUrl);
+      }
+    };
+  }, [fallbackAssetUrl]);
+
   const activeTemplate =
     QR_TEMPLATES.find((t) => t.id === templateId) ?? QR_TEMPLATES[0];
 
-  const isOperational = subscriptionOperational && program.status === "PUBLISHED" && Boolean(program.publicSlug);
+  const isOperational =
+    subscriptionOperational && program.status === "PUBLISHED" && Boolean(program.publicSlug);
   const effectiveSlug = program.publicSlug || "preview-program";
   const enrollmentUrl = buildEnrollmentUrlWithSource(appBaseUrl, effectiveSlug, source);
 
@@ -211,11 +257,11 @@ export function SmartQrStudio({
       evaluateQrDesignSafety({
         qrForeground,
         qrBackground,
-        showLogo: showLogo && Boolean(effectiveLogo),
+        showLogo: showLogo && Boolean(logoDataUrl),
         logoScalePct,
         quietZoneModules: 4,
       }),
-    [qrForeground, qrBackground, showLogo, effectiveLogo, logoScalePct],
+    [qrForeground, qrBackground, showLogo, logoDataUrl, logoScalePct],
   );
 
   const qrSvgString = React.useMemo(
@@ -227,9 +273,9 @@ export function SmartQrStudio({
         moduleStyle,
         finderStyle,
         quietZoneModules: 4,
-        showLogo: showLogo && Boolean(effectiveLogo),
+        showLogo: showLogo && Boolean(logoDataUrl),
         logoScalePct,
-        logoDataUrl: effectiveLogo,
+        logoDataUrl,
       }),
     [
       enrollmentUrl,
@@ -238,48 +284,59 @@ export function SmartQrStudio({
       moduleStyle,
       finderStyle,
       showLogo,
-      effectiveLogo,
+      logoDataUrl,
       logoScalePct,
     ],
   );
 
-  // Verify live SVG renders into a decodable composite QR using ZXing
+  // Real ZXing decode verification of the rendered QR SVG
   React.useEffect(() => {
     let cancelled = false;
+    setScanStatus("checking");
+
     async function verifyLiveQr() {
       try {
         const blob = new Blob([qrSvgString], { type: "image/svg+xml;charset=utf-8" });
         const url = URL.createObjectURL(blob);
-        const img = new Image();
-        img.crossOrigin = "anonymous";
-        await new Promise<void>((resolve, reject) => {
-          img.onload = () => resolve();
-          img.onerror = () => reject(new Error("svg_load_error"));
-          img.src = url;
-        });
-        const canvas = document.createElement("canvas");
-        canvas.width = 600;
-        canvas.height = 600;
-        const ctx = canvas.getContext("2d");
-        if (ctx) {
+        try {
+          const img = new Image();
+          await new Promise<void>((resolve, reject) => {
+            img.onload = () => resolve();
+            img.onerror = () => reject(new Error("svg_load_error"));
+            img.src = url;
+          });
+          const canvas = document.createElement("canvas");
+          canvas.width = 600;
+          canvas.height = 600;
+          const ctx = canvas.getContext("2d");
+          if (!ctx) {
+            if (!cancelled) setScanStatus("error");
+            return;
+          }
           ctx.fillStyle = qrBackground;
           ctx.fillRect(0, 0, 600, 600);
           ctx.drawImage(img, 0, 0, 600, 600);
           const check = validateCompositeQrCanvas(canvas, enrollmentUrl);
           if (!cancelled) {
-            setScanVerified(check.ok ? "ok" : "fail");
+            if (check.ok && safety.safe) {
+              setScanStatus("verified");
+            } else {
+              setScanStatus("needs_fix");
+            }
           }
+        } finally {
+          URL.revokeObjectURL(url);
         }
-        URL.revokeObjectURL(url);
       } catch {
-        if (!cancelled) setScanVerified("fail");
+        if (!cancelled) setScanStatus("error");
       }
     }
+
     void verifyLiveQr();
     return () => {
       cancelled = true;
     };
-  }, [qrSvgString, qrBackground, enrollmentUrl]);
+  }, [qrSvgString, qrBackground, enrollmentUrl, safety.safe]);
 
   function applyTemplate(tId: QrTemplateId) {
     const tpl = QR_TEMPLATES.find((t) => t.id === tId) ?? QR_TEMPLATES[0];
@@ -290,7 +347,17 @@ export function SmartQrStudio({
     setAccentColor(tpl.accentColor);
     setModuleStyle(tpl.moduleStyle);
     setFinderStyle(tpl.finderStyle);
-    setExportError(null);
+    setActionState("idle");
+    setActionMessage(null);
+  }
+
+  function applyVisualStyle(styleId: QrVisualStyleId) {
+    const preset = QR_VISUAL_STYLES.find((s) => s.id === styleId);
+    if (!preset) return;
+    setModuleStyle(preset.moduleStyle);
+    setFinderStyle(preset.finderStyle);
+    setActionState("idle");
+    setActionMessage(null);
   }
 
   function applySafeBwFallback() {
@@ -299,220 +366,275 @@ export function SmartQrStudio({
     setModuleStyle("square");
     setFinderStyle("square");
     setShowLogo(false);
-    setExportError(null);
+    setActionState("idle");
+    setActionMessage(null);
   }
 
   async function handleCopyUrl() {
     if (!isOperational) return;
-    await navigator.clipboard.writeText(enrollmentUrl);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  }
-
-  async function renderQrCanvas(sizePx: number): Promise<HTMLCanvasElement> {
-    const blob = new Blob([qrSvgString], { type: "image/svg+xml;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
     try {
-      const img = new Image();
-      img.crossOrigin = "anonymous";
-      await new Promise<void>((resolve, reject) => {
-        img.onload = () => resolve();
-        img.onerror = () => reject(new Error("Failed to render QR SVG"));
-        img.src = url;
-      });
-      const c = document.createElement("canvas");
-      c.width = sizePx;
-      c.height = sizePx;
-      const ctx = c.getContext("2d");
-      if (!ctx) throw new Error("Canvas unavailable");
-      ctx.fillStyle = qrBackground;
-      ctx.fillRect(0, 0, sizePx, sizePx);
-      ctx.drawImage(img, 0, 0, sizePx, sizePx);
-      return c;
-    } finally {
-      URL.revokeObjectURL(url);
+      await navigator.clipboard.writeText(enrollmentUrl);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // Fallback ignored
     }
   }
 
-  async function handleDownloadSvg() {
-    if (!isOperational) return;
-    setExportError(null);
-    const qrCanvas = await renderQrCanvas(800);
-    const decoded = validateCompositeQrCanvas(qrCanvas, enrollmentUrl);
-    if (!decoded.ok || !safety.safe) {
-      setExportError(
+  async function generateVerifiedPosterBlob(format: QrPreviewFormat) {
+    const { renderPosterToPngBlob } = await import("@/lib/qr/poster-renderer");
+    return renderPosterToPngBlob({
+      format,
+      template: activeTemplate,
+      organizationName: organization.name,
+      logoDataUrl,
+      headline,
+      rewardCopy,
+      ctaText,
+      accentColor,
+      qrBackground,
+      qrSvgString,
+      enrollmentUrl,
+    });
+  }
+
+  async function handleDownloadDesign() {
+    if (!isOperational || actionBusyRef.current) return;
+    if (scanStatus === "needs_fix" || scanStatus === "error") {
+      setActionState("error");
+      setActionMessage(
         isAr
-          ? "التصميم الحالي قد يصعب مسحه بالكاميرا. استخدم «QR قياسي آمن» أو حسّن التباين قبل التصدير."
-          : "Current QR design failed scan verification. Apply Safe Standard QR or increase contrast before exporting.",
+          ? "التصميم يحتاج تعديل عشان الكود يتقري بشكل صحيح. استخدم الوضع الآمن أولاً."
+          : "Design needs adjustment so the QR can be decoded reliably. Apply Safe QR first.",
       );
       return;
     }
-    const blob = new Blob([qrSvgString], { type: "image/svg+xml;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${effectiveSlug}-smart-qr.svg`;
-    a.click();
-    URL.revokeObjectURL(url);
-  }
 
-  async function handleDownloadRaster(format: QrPreviewFormat) {
-    if (!isOperational) return;
-    setExporting(true);
-    setExportError(null);
+    actionBusyRef.current = true;
+    setActionState("preparing");
+    setActionMessage(isAr ? "جاري تجهيز التصميم..." : "Preparing design...");
+    setFallbackAssetUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return null;
+    });
+
     try {
-      const qrCanvas = await renderQrCanvas(900);
-      const decoded = validateCompositeQrCanvas(qrCanvas, enrollmentUrl);
-      if (!decoded.ok || !safety.safe) {
-        setExportError(
+      const {
+        isLikelyIosOrInAppBrowser,
+        shareImageFileIfSupported,
+        triggerBlobDownload,
+      } = await import("@/lib/qr/poster-renderer");
+
+      const { blob, verifiedComposite } = await generateVerifiedPosterBlob(previewFormat);
+      if (!verifiedComposite) {
+        setActionState("error");
+        setActionMessage(
           isAr
-            ? "فشل التحقق من قراءة الكود بعد التخصيص. اضغط «تطبيق QR قياسي آمن» ثم أعد المحاولة."
-            : "Composite QR failed ZXing scan verification. Click 'Use Safe Standard QR' and retry.",
+            ? "التصميم يحتاج تعديل عشان الكود يتقري بشكل صحيح."
+            : "Exported poster failed QR verification.",
         );
         return;
       }
 
-      if (format === "standalone") {
-        const hiRes = await renderQrCanvas(1200);
-        const a = document.createElement("a");
-        a.href = hiRes.toDataURL("image/png");
-        a.download = `${effectiveSlug}-qr-1200.png`;
-        a.click();
+      const filename = `${effectiveSlug}-${previewFormat}.png`;
+
+      if (isLikelyIosOrInAppBrowser()) {
+        const shared = await shareImageFileIfSupported(blob, filename, organization.name);
+        const objUrl = URL.createObjectURL(blob);
+        setFallbackAssetUrl(objUrl);
+        if (shared) {
+          setActionState("ready");
+          setActionMessage(isAr ? "التصميم جاهز" : "Design ready");
+          return;
+        }
+        triggerBlobDownload(blob, filename);
+        setActionState("ready");
+        setActionMessage(
+          isAr
+            ? "التصميم جاهز — لو مبدأش التحميل اضغط «فتح الصورة» بالأسفل."
+            : "Design ready — tap Open Image below if download did not start.",
+        );
         return;
       }
 
-      const dimsMap: Record<Exclude<QrPreviewFormat, "standalone">, [number, number]> = {
-        countertop: [1500, 2100],
-        table_tent: [1500, 2100],
-        poster_a5: [1748, 2480],
-        poster_a4: [2480, 3508],
-        square_1080x1080: [1080, 1080],
-        story_1080x1920: [1080, 1920],
-      };
-      const [W, H] = dimsMap[format];
-      const canvas = document.createElement("canvas");
-      canvas.width = W;
-      canvas.height = H;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) throw new Error("Canvas context unavailable");
-
-      // Background
-      ctx.fillStyle = activeTemplate.posterBg;
-      ctx.fillRect(0, 0, W, H);
-
-      // Subtle border frame
-      const pad = Math.round(W * 0.045);
-      ctx.strokeStyle = activeTemplate.posterBorder;
-      ctx.lineWidth = Math.max(4, Math.round(W * 0.005));
-      ctx.strokeRect(pad, pad, W - pad * 2, H - pad * 2);
-
-      // Business name
-      ctx.fillStyle = accentColor;
-      ctx.textAlign = "center";
-      ctx.font = `700 ${Math.round(W * 0.04)}px Cairo, Plus Jakarta Sans, sans-serif`;
-      ctx.fillText(organization.name, W / 2, Math.round(H * 0.11));
-
-      // Headline
-      ctx.fillStyle = activeTemplate.textColor;
-      ctx.font = `800 ${Math.round(W * 0.052)}px Cairo, Plus Jakarta Sans, sans-serif`;
-      ctx.fillText(headline, W / 2, Math.round(H * 0.185), W - pad * 3);
-
-      // Reward Copy
-      ctx.fillStyle = activeTemplate.mutedColor;
-      ctx.font = `600 ${Math.round(W * 0.028)}px Cairo, Plus Jakarta Sans, sans-serif`;
-      ctx.fillText(rewardCopy, W / 2, Math.round(H * 0.245), W - pad * 3);
-
-      // White card behind QR
-      const qrSize = Math.round(Math.min(W * 0.58, H * 0.42));
-      const qrPad = Math.round(qrSize * 0.08);
-      const boxSize = qrSize + qrPad * 2;
-      const bx = Math.round((W - boxSize) / 2);
-      const by = Math.round(H * 0.32);
-
-      ctx.fillStyle = qrBackground;
-      ctx.beginPath();
-      ctx.roundRect(bx, by, boxSize, boxSize, Math.round(boxSize * 0.06));
-      ctx.fill();
-
-      ctx.drawImage(qrCanvas, bx + qrPad, by + qrPad, qrSize, qrSize);
-
-      // CTA Pill
-      const ctaY = by + boxSize + Math.round(H * 0.075);
-      ctx.fillStyle = accentColor;
-      const pillW = Math.round(W * 0.62);
-      const pillH = Math.round(W * 0.078);
-      ctx.beginPath();
-      ctx.roundRect(Math.round((W - pillW) / 2), ctaY - Math.round(pillH * 0.68), pillW, pillH, pillH / 2);
-      ctx.fill();
-
-      ctx.fillStyle = "#FFFFFF";
-      ctx.font = `700 ${Math.round(W * 0.03)}px Cairo, Plus Jakarta Sans, sans-serif`;
-      ctx.fillText(ctaText, W / 2, ctaY, pillW - 40);
-
-      // Discreet Powered by Recall
-      ctx.fillStyle = activeTemplate.mutedColor;
-      ctx.font = `500 ${Math.round(W * 0.02)}px Plus Jakarta Sans, sans-serif`;
-      ctx.fillText("Powered by Recall", W / 2, H - Math.round(pad * 1.45));
-
-      const a = document.createElement("a");
-      a.href = canvas.toDataURL("image/png");
-      a.download = `${effectiveSlug}-${format}.png`;
-      a.click();
-    } catch (err) {
-      setExportError(err instanceof Error ? err.message : "Export failed");
+      triggerBlobDownload(blob, filename);
+      setActionState("ready");
+      setActionMessage(isAr ? "التصميم جاهز" : "Design ready");
+    } catch {
+      setActionState("error");
+      setActionMessage(
+        isAr
+          ? "تعذر تجهيز الملف، حاول مرة أخرى."
+          : "Could not prepare file, please try again.",
+      );
     } finally {
-      setExporting(false);
+      actionBusyRef.current = false;
     }
   }
 
+  async function handleDownloadSvg() {
+    if (!isOperational || actionBusyRef.current) return;
+    if (scanStatus === "needs_fix" || scanStatus === "error") {
+      setActionState("error");
+      setActionMessage(
+        isAr
+          ? "التصميم يحتاج تعديل عشان الكود يتقري بشكل صحيح."
+          : "Design needs adjustment before SVG export.",
+      );
+      return;
+    }
+
+    actionBusyRef.current = true;
+    setActionState("preparing");
+    setActionMessage(isAr ? "جاري تجهيز التصميم..." : "Preparing SVG...");
+
+    try {
+      const { triggerBlobDownload } = await import("@/lib/qr/poster-renderer");
+      const blob = new Blob([qrSvgString], { type: "image/svg+xml;charset=utf-8" });
+      triggerBlobDownload(blob, `${effectiveSlug}-qr-only.svg`);
+      setActionState("ready");
+      setActionMessage(isAr ? "التصميم جاهز" : "SVG ready");
+    } catch {
+      setActionState("error");
+      setActionMessage(
+        isAr ? "تعذر تجهيز الملف، حاول مرة أخرى." : "Could not prepare SVG, please try again.",
+      );
+    } finally {
+      actionBusyRef.current = false;
+    }
+  }
+
+  async function handlePrintDesign() {
+    if (!isOperational || actionBusyRef.current) return;
+    if (scanStatus === "needs_fix" || scanStatus === "error") {
+      setActionState("error");
+      setActionMessage(
+        isAr
+          ? "التصميم يحتاج تعديل عشان الكود يتقري بشكل صحيح."
+          : "Design needs adjustment before printing.",
+      );
+      return;
+    }
+
+    actionBusyRef.current = true;
+    setActionState("preparing");
+    setActionMessage(isAr ? "جاري تجهيز التصميم للطباعة..." : "Preparing print layout...");
+
+    try {
+      const { printPosterBlobInIsolation } = await import("@/lib/qr/poster-renderer");
+      const { blob, verifiedComposite } = await generateVerifiedPosterBlob(previewFormat);
+      if (!verifiedComposite) {
+        setActionState("error");
+        setActionMessage(
+          isAr
+            ? "التصميم يحتاج تعديل عشان الكود يتقري بشكل صحيح."
+            : "Poster failed QR verification.",
+        );
+        return;
+      }
+
+      const printRes = await printPosterBlobInIsolation(
+        blob,
+        previewFormat,
+        `${organization.name} — Recall QR`,
+      );
+      if (!printRes.ok && printRes.fallbackUrl) {
+        setFallbackAssetUrl(printRes.fallbackUrl);
+        setActionState("error");
+        setActionMessage(
+          isAr
+            ? "الطباعة المباشرة غير مدعومة في هذا المتصفح. افتح الصورة للطباعة أو الحفظ."
+            : "Direct print is unavailable in this browser. Open the image to print or save.",
+        );
+        return;
+      }
+      setActionState("ready");
+      setActionMessage(isAr ? "التصميم جاهز" : "Ready to print");
+    } catch {
+      setActionState("error");
+      setActionMessage(
+        isAr ? "تعذر تجهيز الملف، حاول مرة أخرى." : "Could not prepare print file, please try again.",
+      );
+    } finally {
+      actionBusyRef.current = false;
+    }
+  }
+
+  async function handleShareDesign() {
+    if (!isOperational || actionBusyRef.current) return;
+    actionBusyRef.current = true;
+    setActionState("preparing");
+    setActionMessage(isAr ? "جاري تجهيز التصميم..." : "Preparing design...");
+    try {
+      const { shareImageFileIfSupported } = await import("@/lib/qr/poster-renderer");
+      const { blob } = await generateVerifiedPosterBlob(previewFormat);
+      const shared = await shareImageFileIfSupported(
+        blob,
+        `${effectiveSlug}-${previewFormat}.png`,
+        organization.name,
+      );
+      if (shared) {
+        setActionState("ready");
+        setActionMessage(isAr ? "التصميم جاهز" : "Ready");
+      } else {
+        const objUrl = URL.createObjectURL(blob);
+        setFallbackAssetUrl(objUrl);
+        setActionState("ready");
+        setActionMessage(isAr ? "اضغط «فتح الصورة» للحفظ أو المشاركة." : "Tap Open Image to save or share.");
+      }
+    } catch {
+      setActionState("error");
+      setActionMessage(isAr ? "تعذر تجهيز الملف، حاول مرة أخرى." : "Failed to prepare file.");
+    } finally {
+      actionBusyRef.current = false;
+    }
+  }
+
+  const activeVisualStyle: QrVisualStyleId =
+    QR_VISUAL_STYLES.find(
+      (s) => s.moduleStyle === moduleStyle && s.finderStyle === finderStyle,
+    )?.id ?? "soft";
+
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2">
-            <Badge variant="gold">
-              <Sparkles className="h-3 w-3 me-1" />
-              Recall Smart QR Studio
-            </Badge>
-            {isOperational ? (
-              <Badge variant="success">
-                {scanVerified === "ok" && safety.safe
-                  ? isAr
-                    ? "تم التحقق من قابلية المسح"
-                    : "Scan Verified"
-                  : isAr
-                    ? "تحقق التباين"
-                    : "Check Contrast"}
-              </Badge>
-            ) : (
-              <Badge variant="warning">{isAr ? "معاينة قبل النشر" : "Preview Only"}</Badge>
-            )}
-          </div>
-          <h1 className="mt-1.5 text-2xl font-bold text-[#142431]">
-            {isAr ? "استوديو دعوة العملاء وQR الذكي" : "Smart QR & Customer Invite Studio"}
+    <div className="mx-auto max-w-4xl space-y-5 overflow-x-hidden">
+      {/* 1. Compact Header */}
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="space-y-1">
+          <h1 className="text-xl sm:text-2xl font-bold text-[#142431]">
+            {isAr ? "دعوة العملاء" : "Invite Customers"}
           </h1>
-          <p className="text-xs text-[#8196A5]">
+          <p className="text-xs sm:text-sm text-[#64748B]">
             {isAr
-              ? "تصميم جاهز بهوية محلك يجذب العملاء للمسح والانضمام لبرنامج الولاء بدون تغيير رابط التسجيل."
-              : "Brand-adaptive QR posters ready for counter display, print, and social media without changing your stable enrollment link."}
+              ? "جهزنا لك تصميم باسم محلك، نزله أو اطبعه وابدأ سجل عملاءك."
+              : "We prepared a branded design for your shop. Download or print it to start enrolling customers."}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {isOperational && (
-            <>
-              <Button type="button" variant="outline" size="sm" onClick={handleCopyUrl}>
-                {copied ? <Check className="h-4 w-4 text-emerald-600" /> : <Copy className="h-4 w-4" />}
-                <span>{copied ? (isAr ? "تم النسخ" : "Copied") : isAr ? "نسخ الرابط" : "Copy Link"}</span>
-              </Button>
-              <Button asChild variant="outline" size="sm">
-                <Link href={`/join/${program.publicSlug}`} target="_blank">
-                  <ExternalLink className="h-4 w-4" />
-                  <span>{isAr ? "فتح صفحة الدعوة" : "Open Invite"}</span>
-                </Link>
-              </Button>
-            </>
+        <div className="flex items-center gap-2">
+          {!isOperational ? (
+            <Badge variant="warning">{isAr ? "معاينة قبل النشر" : "Preview Only"}</Badge>
+          ) : scanStatus === "checking" ? (
+            <Badge variant="neutral">
+              <Loader2 className="h-3 w-3 animate-spin me-1" />
+              {isAr ? "جاري فحص الكود" : "Checking QR"}
+            </Badge>
+          ) : scanStatus === "verified" ? (
+            <Badge variant="success">
+              <ShieldCheck className="h-3 w-3 me-1" />
+              {isAr ? "تم التحقق من الكود رقميًا" : "Digitally Verified"}
+            </Badge>
+          ) : scanStatus === "needs_fix" ? (
+            <Badge variant="warning">
+              <AlertTriangle className="h-3 w-3 me-1" />
+              {isAr
+                ? "التصميم يحتاج تعديل عشان الكود يتقري بشكل صحيح"
+                : "Design needs adjustment"}
+            </Badge>
+          ) : (
+            <Badge variant="danger">
+              <AlertTriangle className="h-3 w-3 me-1" />
+              {isAr ? "تعذر التحقق من الكود" : "Verification failed"}
+            </Badge>
           )}
         </div>
       </div>
@@ -524,15 +646,21 @@ export function SmartQrStudio({
             <span>
               {!subscriptionOperational
                 ? isAr
-                  ? "يمكنك معاينة تصميم الـ QR الآن. تصدير كود التسجيل الفعلي يتطلب تفعيل الاشتراك."
-                  : "You can preview QR designs freely. Exporting operational enrollment QRs requires an active subscription."
+                  ? "يمكنك معاينة التصميم الآن. التنزيل والطباعة يتطلبان اشتراكاً نشطاً."
+                  : "Preview is available. Downloading and printing require an active subscription."
                 : isAr
-                  ? "انشر برنامج الولاء أولاً من استوديو البطاقة لتفعيل رابط التصدير الفعلي."
-                  : "Publish your loyalty program first to activate operational QR downloads."}
+                  ? "انشر برنامج الولاء أولاً لتفعيل التنزيل والطباعة."
+                  : "Publish your loyalty program first to activate download and print."}
             </span>
           </div>
           <Button asChild size="sm" variant="primary">
-            <Link href={!subscriptionOperational ? "/merchant/subscription" : `/merchant/cards/${program.id}/editor`}>
+            <Link
+              href={
+                !subscriptionOperational
+                  ? "/merchant/subscription"
+                  : `/merchant/cards/${program.id}/editor`
+              }
+            >
               {!subscriptionOperational
                 ? isAr
                   ? "تفعيل الاشتراك"
@@ -545,26 +673,279 @@ export function SmartQrStudio({
         </Card>
       )}
 
-      {exportError && (
-        <div className="rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-xs text-rose-800 flex flex-wrap items-center justify-between gap-2">
+      {/* 2. Design Format Selector */}
+      <div className="flex flex-wrap items-center gap-1.5">
+        {FORMAT_OPTIONS.map((fmt) => (
+          <button
+            key={fmt.id}
+            type="button"
+            onClick={() => {
+              setPreviewFormat(fmt.id);
+              setActionState("idle");
+              setActionMessage(null);
+            }}
+            className={cn(
+              "rounded-full border px-3 py-1.5 text-xs font-semibold transition cursor-pointer",
+              previewFormat === fmt.id
+                ? "border-[#123E5C] bg-[#123E5C] text-white shadow-xs"
+                : "border-[#E2E8F0] bg-white text-[#64748B] hover:text-[#123E5C]",
+            )}
+          >
+            {isAr ? fmt.labelAr : fmt.labelEn}
+          </button>
+        ))}
+      </div>
+
+      {/* 3. Fully Visible Responsive Design Preview */}
+      <Card className="p-3 sm:p-6 flex flex-col items-center justify-center bg-[#F1F5F9]/70 overflow-hidden">
+        {previewFormat === "standalone" ? (
+          <div className="w-full max-w-[280px] rounded-2xl bg-white p-5 shadow-md text-center space-y-3 border border-[#E2E8F0]">
+            <div
+              className="w-full aspect-square overflow-hidden rounded-xl [&>svg]:w-full [&>svg]:h-full [&>svg]:block"
+              dangerouslySetInnerHTML={{ __html: qrSvgString }}
+            />
+            <p className="text-[11px] font-mono text-slate-500 break-all" dir="ltr">
+              {enrollmentUrl}
+            </p>
+          </div>
+        ) : (
+          <div
+            className={cn(
+              "w-full rounded-2xl p-4 sm:p-6 shadow-lg border-2 flex flex-col items-center justify-between text-center gap-3 sm:gap-4 transition-all overflow-hidden",
+              previewFormat === "story_1080x1920"
+                ? "max-w-[300px] aspect-[9/16]"
+                : previewFormat === "square_1080x1080"
+                  ? "max-w-[340px] aspect-square"
+                  : "max-w-[340px] aspect-[3/4]",
+            )}
+            style={{
+              backgroundColor: activeTemplate.posterBg,
+              borderColor: activeTemplate.posterBorder,
+              color: activeTemplate.textColor,
+            }}
+          >
+            {/* Top Branding + Offer */}
+            <div className="space-y-1 w-full min-w-0">
+              {effectiveLogoUrl && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={logoDataUrl || effectiveLogoUrl}
+                  alt={organization.name}
+                  className="mx-auto mb-1.5 h-9 w-9 sm:h-10 sm:w-10 rounded-xl object-cover bg-white border border-black/10"
+                />
+              )}
+              <p className="text-[11px] sm:text-xs font-bold tracking-wide truncate" style={{ color: accentColor }}>
+                {organization.name}
+              </p>
+              <h2
+                className={cn(
+                  "font-extrabold leading-snug line-clamp-2",
+                  previewFormat === "square_1080x1080"
+                    ? "text-base sm:text-lg"
+                    : "text-lg sm:text-xl",
+                )}
+              >
+                {headline}
+              </h2>
+              <p
+                className="text-[11px] sm:text-xs leading-relaxed line-clamp-2"
+                style={{ color: activeTemplate.mutedColor }}
+              >
+                {rewardCopy}
+              </p>
+            </div>
+
+            {/* Strictly Constrained Square QR Container */}
+            <div
+              className={cn(
+                "rounded-2xl p-2.5 sm:p-3 shadow-sm shrink-0",
+                previewFormat === "square_1080x1080"
+                  ? "w-[44%] max-w-[155px]"
+                  : "w-[56%] max-w-[185px]",
+              )}
+              style={{ backgroundColor: qrBackground }}
+            >
+              <div
+                className="w-full aspect-square [&>svg]:w-full [&>svg]:h-full [&>svg]:block"
+                dangerouslySetInnerHTML={{ __html: qrSvgString }}
+              />
+            </div>
+
+            {/* Bottom CTA + Recall Attribution */}
+            <div className="w-full space-y-1.5 shrink-0">
+              <div
+                className="mx-auto inline-flex max-w-full items-center justify-center gap-1.5 rounded-full px-4 py-1.5 text-[11px] sm:text-xs font-bold text-white shadow-xs"
+                style={{ backgroundColor: accentColor }}
+              >
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">{ctaText}</span>
+              </div>
+              <p className="text-[10px]" style={{ color: activeTemplate.mutedColor }}>
+                Powered by Recall
+              </p>
+            </div>
+          </div>
+        )}
+      </Card>
+
+      {/* Safe fallback alert when verification needs adjustment */}
+      {(scanStatus === "needs_fix" || scanStatus === "error") && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-950 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <AlertTriangle className="h-4 w-4 shrink-0 text-rose-600" />
-            <span>{exportError}</span>
+            <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
+            <span>
+              {isAr
+                ? "التصميم يحتاج تعديل عشان الكود يتقري بشكل صحيح."
+                : "Design needs adjustment for reliable QR decoding."}
+            </span>
           </div>
           <Button type="button" size="sm" variant="outline" onClick={applySafeBwFallback}>
-            {isAr ? "تطبيق QR قياسي آمن" : "Use Safe Standard QR"}
+            <RotateCcw className="h-3.5 w-3.5" />
+            <span>{isAr ? "تطبيق QR قياسي آمن" : "Use Safe QR"}</span>
           </Button>
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
-        {/* Controls Column */}
-        <Card className="lg:col-span-5 p-5 space-y-5">
-          {/* Basic Controls */}
-          <div className="space-y-4">
-            <div className="space-y-2">
-              <Label>{isAr ? "اختر قالب التصميم" : "Design Template"}</Label>
-              <div className="grid grid-cols-2 gap-2">
+      {/* 4. Primary Download & Print Actions */}
+      <div className="space-y-2.5">
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+          <Button
+            type="button"
+            variant="primary"
+            size="lg"
+            disabled={!isOperational || actionState === "preparing"}
+            onClick={handleDownloadDesign}
+          >
+            {actionState === "preparing" ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Download className="h-4 w-4" />
+            )}
+            <span>{isAr ? "تنزيل التصميم" : "Download Design"}</span>
+          </Button>
+
+          <Button
+            type="button"
+            variant="outline"
+            size="lg"
+            disabled={!isOperational || actionState === "preparing"}
+            onClick={handlePrintDesign}
+          >
+            <Printer className="h-4 w-4" />
+            <span>{isAr ? "طباعة التصميم" : "Print Design"}</span>
+          </Button>
+        </div>
+
+        {/* Download / Print Feedback Banner */}
+        {actionMessage && (
+          <div
+            className={cn(
+              "rounded-xl border px-3.5 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2",
+              actionState === "error"
+                ? "border-rose-200 bg-rose-50 text-rose-800"
+                : actionState === "ready"
+                  ? "border-emerald-200 bg-emerald-50 text-emerald-900"
+                  : "border-slate-200 bg-white text-slate-700",
+            )}
+          >
+            <span>{actionMessage}</span>
+            {fallbackAssetUrl && (
+              <a
+                href={fallbackAssetUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-bold underline text-[#123E5C]"
+              >
+                {isAr ? "فتح الصورة" : "Open Image"}
+              </a>
+            )}
+          </div>
+        )}
+
+        {/* 5. Share, Copy Link & Standalone SVG */}
+        {isOperational && (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button type="button" variant="outline" size="sm" onClick={handleCopyUrl}>
+              {copied ? <Check className="h-4 w-4 text-emerald-600" /> : <Copy className="h-4 w-4" />}
+              <span>{copied ? (isAr ? "تم النسخ" : "Copied") : isAr ? "نسخ الرابط" : "Copy Link"}</span>
+            </Button>
+
+            <Button asChild variant="outline" size="sm">
+              <Link href={`/join/${program.publicSlug}`} target="_blank">
+                <ExternalLink className="h-4 w-4" />
+                <span>{isAr ? "فتح صفحة الدعوة" : "Open Invite"}</span>
+              </Link>
+            </Button>
+
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={actionState === "preparing"}
+              onClick={handleShareDesign}
+            >
+              <Share2 className="h-4 w-4" />
+              <span>{isAr ? "مشاركة" : "Share"}</span>
+            </Button>
+
+            {previewFormat === "standalone" && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={actionState === "preparing"}
+                onClick={handleDownloadSvg}
+              >
+                <QrCode className="h-4 w-4" />
+                <span>{isAr ? "تنزيل QR فقط (SVG)" : "Download QR (SVG)"}</span>
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* 6. Secondary Collapsible: Basic Customization */}
+      <Card className="p-4 sm:p-5">
+        <button
+          type="button"
+          onClick={() => setCustomizeOpen((v) => !v)}
+          className="flex w-full items-center justify-between text-sm font-bold text-[#142431] cursor-pointer"
+        >
+          <span className="flex items-center gap-2">
+            <Palette className="h-4 w-4 text-[#123E5C]" />
+            <span>{isAr ? "تخصيص التصميم" : "Customize Design"}</span>
+          </span>
+          {customizeOpen ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+        </button>
+
+        {customizeOpen && (
+          <div className="mt-4 space-y-4 border-t border-zinc-100 pt-4">
+            {/* Simple Style Selector */}
+            <div className="space-y-1.5">
+              <Label>{isAr ? "نمط الكود" : "QR Style"}</Label>
+              <div className="grid grid-cols-4 gap-2">
+                {QR_VISUAL_STYLES.map((style) => (
+                  <button
+                    key={style.id}
+                    type="button"
+                    onClick={() => applyVisualStyle(style.id)}
+                    className={cn(
+                      "rounded-xl border py-2 px-2 text-xs font-semibold transition cursor-pointer",
+                      activeVisualStyle === style.id
+                        ? "border-[#123E5C] bg-[#123E5C]/10 text-[#123E5C]"
+                        : "border-zinc-200 bg-white text-slate-600 hover:bg-zinc-50",
+                    )}
+                  >
+                    {isAr ? style.labelAr : style.labelEn}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Templates */}
+            <div className="space-y-1.5">
+              <Label>{isAr ? "قالب التصميم" : "Template"}</Label>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                 {QR_TEMPLATES.map((tpl) => (
                   <button
                     key={tpl.id}
@@ -586,19 +967,35 @@ export function SmartQrStudio({
                         style={{ backgroundColor: tpl.accentColor }}
                       />
                     </div>
-                    <p className="mt-0.5 text-[10px] text-[#8196A5] truncate">{tpl.industriesAr}</p>
                   </button>
                 ))}
               </div>
             </div>
 
-            <div className="space-y-1.5">
-              <Label>{isAr ? "العنوان الرئيسي الجاذب" : "Headline"}</Label>
-              <Input value={headline} onChange={(e) => setHeadline(e.target.value)} maxLength={90} />
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label>{isAr ? "العنوان الرئيسي" : "Headline"}</Label>
+                <Input value={headline} onChange={(e) => setHeadline(e.target.value)} maxLength={90} />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label>{isAr ? "عبارة المسح" : "Scan CTA"}</Label>
+                <select
+                  value={ctaText}
+                  onChange={(e) => setCtaText(e.target.value)}
+                  className="flex h-10 w-full rounded-xl border border-zinc-200 bg-white px-3 text-sm text-[#142431]"
+                >
+                  {QR_CTA_OPTIONS.map((c) => (
+                    <option key={c.id} value={c.labelAr}>
+                      {c.labelAr}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
 
             <div className="space-y-1.5">
-              <Label>{isAr ? "تفاصيل المكافأة (من برنامجك)" : "Reward Copy"}</Label>
+              <Label>{isAr ? "تفاصيل المكافأة" : "Reward Copy"}</Label>
               <Input
                 value={rewardCopy}
                 onChange={(e) => setRewardCopy(e.target.value)}
@@ -606,276 +1003,100 @@ export function SmartQrStudio({
               />
             </div>
 
-            <div className="space-y-1.5">
-              <Label>{isAr ? "عبارة الحث على المسح (CTA)" : "Scan CTA"}</Label>
-              <select
-                value={ctaText}
-                onChange={(e) => setCtaText(e.target.value)}
-                className="flex h-10 w-full rounded-xl border border-zinc-200 bg-white px-3 text-sm text-[#142431]"
-              >
-                {QR_CTA_OPTIONS.map((c) => (
-                  <option key={c.id} value={c.labelAr}>
-                    {c.labelAr}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="flex items-center gap-2">
                 <Label>{isAr ? "لون الكود" : "QR Color"}</Label>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="color"
-                    value={qrForeground}
-                    onChange={(e) => setQrForeground(e.target.value)}
-                    className="h-9 w-11 rounded-lg border border-zinc-200 cursor-pointer"
-                  />
-                  <span className="font-mono text-xs text-slate-600" dir="ltr">
-                    {qrForeground}
-                  </span>
-                </div>
-              </div>
-              <div className="space-y-1.5">
-                <Label>{isAr ? "مكان العرض (اختياري)" : "Placement Attribution"}</Label>
-                <select
-                  value={source}
-                  onChange={(e) => setSource(e.target.value as QrAttributionSource)}
-                  className="flex h-9 w-full rounded-lg border border-zinc-200 bg-white px-2.5 text-xs text-[#142431]"
-                >
-                  {QR_SOURCE_OPTIONS.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {isAr ? s.labelAr : s.labelEn}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            {effectiveLogo && (
-              <div className="flex items-center justify-between py-1">
-                <Label>{isAr ? "إظهار شعار المحل داخل الـ QR" : "Show Merchant Logo in QR"}</Label>
-                <Switch checked={showLogo} onCheckedChange={setShowLogo} />
-              </div>
-            )}
-          </div>
-
-          {/* Advanced Controls (Collapsed by Default) */}
-          <div className="border-t border-zinc-100 pt-3">
-            <button
-              type="button"
-              onClick={() => setAdvancedOpen((v) => !v)}
-              className="flex w-full items-center justify-between py-1.5 text-xs font-bold text-[#123E5C] cursor-pointer"
-            >
-              <span>{isAr ? "إعدادات متقدمة لشكل الـ QR" : "Advanced QR Styling"}</span>
-              {advancedOpen ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
-            </button>
-
-            {advancedOpen && (
-              <div className="mt-3 space-y-3">
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1">
-                    <Label className="text-xs">{isAr ? "شكل النقاط" : "Module Style"}</Label>
-                    <select
-                      value={moduleStyle}
-                      onChange={(e) => setModuleStyle(e.target.value as QrModuleStyle)}
-                      className="flex h-9 w-full rounded-lg border border-zinc-200 bg-white px-2.5 text-xs"
-                    >
-                      <option value="rounded">{isAr ? "دائري ناعم" : "Rounded"}</option>
-                      <option value="square">{isAr ? "مربع قياسي" : "Square"}</option>
-                    </select>
-                  </div>
-                  <div className="space-y-1">
-                    <Label className="text-xs">{isAr ? "زوايا الـ QR" : "Finder Corners"}</Label>
-                    <select
-                      value={finderStyle}
-                      onChange={(e) => setFinderStyle(e.target.value as QrFinderStyle)}
-                      className="flex h-9 w-full rounded-lg border border-zinc-200 bg-white px-2.5 text-xs"
-                    >
-                      <option value="rounded">{isAr ? "حواف ناعمة" : "Rounded"}</option>
-                      <option value="square">{isAr ? "مربع" : "Square"}</option>
-                      <option value="dots">{isAr ? "دائري" : "Dots"}</option>
-                    </select>
-                  </div>
-                </div>
-
-                {showLogo && effectiveLogo && (
-                  <div className="space-y-1">
-                    <Label className="text-xs">
-                      {isAr ? `حجم الشعار (${logoScalePct}% — الحد الآمن 20%)` : `Logo Size (${logoScalePct}%)`}
-                    </Label>
-                    <input
-                      type="range"
-                      min={12}
-                      max={20}
-                      value={logoScalePct}
-                      onChange={(e) => setLogoScalePct(Number(e.target.value))}
-                      className="w-full accent-[#123E5C]"
-                    />
-                  </div>
-                )}
-
-                <Button type="button" size="sm" variant="outline" className="w-full" onClick={applySafeBwFallback}>
-                  <RotateCcw className="h-3.5 w-3.5" />
-                  <span>{isAr ? "استعادة QR أبيض وأسود عالي التباين" : "Reset to Safe B&W QR"}</span>
-                </Button>
-              </div>
-            )}
-          </div>
-
-          {/* Scan Safety Status */}
-          <div
-            className={cn(
-              "rounded-xl border p-3 text-xs flex items-start gap-2",
-              safety.safe && scanVerified === "ok"
-                ? "border-emerald-200 bg-emerald-50 text-emerald-900"
-                : "border-amber-200 bg-amber-50 text-amber-900",
-            )}
-          >
-            <ShieldCheck className="h-4 w-4 shrink-0 mt-0.5" />
-            <div className="space-y-0.5">
-              <p className="font-bold">
-                {safety.safe && scanVerified === "ok"
-                  ? isAr
-                    ? `جاهز للمسح الفوري (تباين ${safety.contrastRatio.toFixed(1)}:1)`
-                    : `Verified Scannable (Contrast ${safety.contrastRatio.toFixed(1)}:1)`
-                  : isAr
-                    ? "تحذير قابلية المسح — يُنصح بتطبيق الوضع الآمن"
-                    : "Scan Warning — Safe Fallback Recommended"}
-              </p>
-              {safety.issues.length > 0 && <p className="text-[11px]">{safety.issues[0]}</p>}
-            </div>
-          </div>
-
-          {/* Export Buttons */}
-          <div className="space-y-2 pt-1">
-            <Label>{isAr ? "تنزيل التصميم الجاهز" : "Download Branded Asset"}</Label>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <Button
-                type="button"
-                variant="primary"
-                disabled={!isOperational || exporting}
-                onClick={() => handleDownloadRaster(previewFormat)}
-              >
-                <Download className="h-4 w-4" />
-                <span>
-                  {exporting
-                    ? isAr
-                      ? "جارٍ التصدير..."
-                      : "Exporting..."
-                    : isAr
-                      ? "تحميل PNG عالي الجودة"
-                      : "Download High-Res PNG"}
-                </span>
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                disabled={!isOperational || exporting}
-                onClick={handleDownloadSvg}
-              >
-                <QrCode className="h-4 w-4" />
-                <span>{isAr ? "تحميل QR فيكتور (SVG)" : "Download Vector SVG"}</span>
-              </Button>
-            </div>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="w-full no-print"
-              disabled={!isOperational}
-              onClick={() => window.print()}
-            >
-              <Printer className="h-4 w-4" />
-              <span>{isAr ? "طباعة مباشرة للكاشير" : "Print Counter Poster"}</span>
-            </Button>
-          </div>
-        </Card>
-
-        {/* Live Format Preview Column */}
-        <div className="lg:col-span-7 space-y-4">
-          <div className="flex flex-wrap items-center gap-1.5 no-print">
-            {FORMAT_OPTIONS.map((fmt) => (
-              <button
-                key={fmt.id}
-                type="button"
-                onClick={() => setPreviewFormat(fmt.id)}
-                className={cn(
-                  "rounded-full border px-3 py-1.5 text-xs font-semibold transition cursor-pointer",
-                  previewFormat === fmt.id
-                    ? "border-[#123E5C] bg-[#123E5C] text-white"
-                    : "border-zinc-200 bg-white text-slate-600 hover:bg-zinc-50",
-                )}
-              >
-                {isAr ? fmt.labelAr : fmt.labelEn}
-              </button>
-            ))}
-          </div>
-
-          <Card className="p-4 sm:p-8 flex items-center justify-center bg-slate-100/70">
-            {previewFormat === "standalone" ? (
-              <div className="rounded-2xl bg-white p-6 shadow-md text-center space-y-3">
-                <div
-                  className="mx-auto w-64 h-64 overflow-hidden rounded-xl"
-                  dangerouslySetInnerHTML={{ __html: qrSvgString }}
+                <input
+                  type="color"
+                  value={qrForeground}
+                  onChange={(e) => setQrForeground(e.target.value)}
+                  className="h-9 w-11 rounded-lg border border-zinc-200 cursor-pointer"
                 />
-                <p className="text-[11px] font-mono text-slate-500 break-all max-w-xs" dir="ltr">
-                  {enrollmentUrl}
-                </p>
               </div>
-            ) : (
-              <div
-                className={cn(
-                  "w-full rounded-2xl p-6 sm:p-8 shadow-lg border-2 flex flex-col items-center justify-between text-center gap-5 transition-all",
-                  previewFormat === "story_1080x1920"
-                    ? "max-w-[340px] aspect-[9/16]"
-                    : previewFormat === "square_1080x1080"
-                      ? "max-w-[420px] aspect-square"
-                      : "max-w-[420px] aspect-[3/4]",
-                )}
-                style={{
-                  backgroundColor: activeTemplate.posterBg,
-                  borderColor: activeTemplate.posterBorder,
-                  color: activeTemplate.textColor,
-                }}
+
+              {effectiveLogoUrl && (
+                <div className="flex items-center gap-2">
+                  <Label>{isAr ? "إظهار الشعار" : "Show Logo"}</Label>
+                  <Switch checked={showLogo} onCheckedChange={setShowLogo} />
+                </div>
+              )}
+            </div>
+
+            {/* 7. Collapsed Advanced Settings */}
+            <div className="border-t border-zinc-100 pt-3">
+              <button
+                type="button"
+                onClick={() => setAdvancedOpen((v) => !v)}
+                className="flex w-full items-center justify-between py-1 text-xs font-bold text-[#64748B] hover:text-[#123E5C] cursor-pointer"
               >
-                <div className="space-y-2 w-full">
-                  <p className="text-xs font-bold tracking-wide" style={{ color: accentColor }}>
-                    {organization.name}
-                  </p>
-                  <h2 className="text-xl sm:text-2xl font-extrabold leading-snug">{headline}</h2>
-                  <p className="text-xs leading-relaxed" style={{ color: activeTemplate.mutedColor }}>
-                    {rewardCopy}
-                  </p>
-                </div>
+                <span>{isAr ? "إعدادات متقدمة" : "Advanced Settings"}</span>
+                {advancedOpen ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+              </button>
 
-                <div
-                  className="rounded-2xl p-3.5 shadow-sm"
-                  style={{ backgroundColor: qrBackground }}
-                >
-                  <div
-                    className="w-44 h-44 sm:w-48 sm:h-48"
-                    dangerouslySetInnerHTML={{ __html: qrSvgString }}
-                  />
-                </div>
+              {advancedOpen && (
+                <div className="mt-3 space-y-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="space-y-1">
+                      <Label className="text-xs">{isAr ? "مكان العرض" : "Placement Source"}</Label>
+                      <select
+                        value={source}
+                        onChange={(e) => setSource(e.target.value as QrAttributionSource)}
+                        className="flex h-9 w-full rounded-lg border border-zinc-200 bg-white px-2.5 text-xs text-[#142431]"
+                      >
+                        {QR_SOURCE_OPTIONS.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {isAr ? s.labelAr : s.labelEn}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
 
-                <div className="w-full space-y-2.5">
-                  <div
-                    className="mx-auto inline-flex items-center gap-1.5 rounded-full px-5 py-2 text-xs font-bold text-white shadow-xs"
-                    style={{ backgroundColor: accentColor }}
-                  >
-                    <CheckCircle2 className="h-3.5 w-3.5" />
-                    <span>{ctaText}</span>
+                    {showLogo && logoDataUrl && (
+                      <div className="space-y-1">
+                        <Label className="text-xs">
+                          {isAr ? `حجم الشعار (${logoScalePct}%)` : `Logo Size (${logoScalePct}%)`}
+                        </Label>
+                        <input
+                          type="range"
+                          min={12}
+                          max={18}
+                          value={logoScalePct}
+                          onChange={(e) => setLogoScalePct(Number(e.target.value))}
+                          className="w-full accent-[#123E5C]"
+                        />
+                      </div>
+                    )}
                   </div>
-                  <p className="text-[10px]" style={{ color: activeTemplate.mutedColor }}>
-                    Powered by Recall
-                  </p>
+
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={applySafeBwFallback}
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      <span>{isAr ? "استعادة QR قياسي آمن" : "Reset Safe B&W QR"}</span>
+                    </Button>
+                    {isOperational && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={actionState === "preparing"}
+                        onClick={handleDownloadSvg}
+                      >
+                        <QrCode className="h-3.5 w-3.5" />
+                        <span>{isAr ? "تنزيل QR فيكتور (SVG)" : "Download QR SVG"}</span>
+                      </Button>
+                    )}
+                  </div>
                 </div>
-              </div>
-            )}
-          </Card>
-        </div>
-      </div>
+              )}
+            </div>
+          </div>
+        )}
+      </Card>
     </div>
   );
 }

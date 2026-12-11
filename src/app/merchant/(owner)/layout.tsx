@@ -4,7 +4,6 @@ import { AlertTriangle, Clock } from "lucide-react";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getMerchantEntitlements, requireMerchantOwner } from "@/lib/auth/session";
 import { getRequestLocale } from "@/lib/i18n/server";
-import { runSubscriptionLifecycleSweepSafe } from "@/lib/webhooks/dispatcher";
 import { DashboardShell } from "@/components/dashboard/dashboard-shell";
 
 export const dynamic = "force-dynamic";
@@ -20,7 +19,6 @@ export default async function MerchantOwnerLayout({
 }) {
   const [auth, locale] = await Promise.all([requireMerchantOwner(), getRequestLocale()]);
   const isAr = locale === "ar";
-  await runSubscriptionLifecycleSweepSafe();
 
   const supabase = await createSupabaseServerClient();
   const [entitlements, { data: programs }] = await Promise.all([

@@ -49,6 +49,10 @@ export default async function PublicJoinPage({
         offer_title: string;
         reward_title: string;
         reward_description: string;
+        program_type?: "VISITS" | "POINTS";
+        points_earning_mode?: "PER_PURCHASE" | "FIXED_PER_VISIT";
+        points_per_unit?: number;
+        egp_per_point?: number;
         required_stamps: number;
         stamps_per_visit: number;
         minimum_purchase_amount: number | null;

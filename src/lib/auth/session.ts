@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getSupabasePublicEnv } from "@/lib/supabase/env";
@@ -47,7 +48,7 @@ export interface AuthContext {
   membership: ActiveMembership | null;
 }
 
-export async function getAuthContext(): Promise<AuthContext | null> {
+export const getAuthContext = cache(async (): Promise<AuthContext | null> => {
   const { isConfigured } = getSupabasePublicEnv();
   if (!isConfigured) {
     return null;
@@ -117,7 +118,7 @@ export async function getAuthContext(): Promise<AuthContext | null> {
     },
     membership: activeMembership,
   };
-}
+});
 
 export async function requireAuthenticatedUser(): Promise<AuthContext> {
   const ctx = await getAuthContext();
@@ -187,68 +188,76 @@ export interface MerchantEntitlements {
   features: PlanFeatureMap;
 }
 
+const fetchMerchantEntitlementsCached = cache(
+  async (orgId: string, orgStatus: "ACTIVE" | "SUSPENDED"): Promise<MerchantEntitlements> => {
+    const supabase = await createSupabaseServerClient();
+
+    const [{ data: sub }, { count: programsCount }] = await Promise.all([
+      supabase
+        .from("subscriptions")
+        .select(
+          "status, plan_code, trial_ends_at, current_period_ends_at, plan:plans!subscriptions_plan_id_fkey(code, name, name_ar, price_egp, max_loyalty_programs, feature_flags)",
+        )
+        .eq("organization_id", orgId)
+        .maybeSingle(),
+      supabase
+        .from("loyalty_programs")
+        .select("id", { count: "exact", head: true })
+        .eq("organization_id", orgId)
+        .is("deleted_at", null)
+        .neq("status", "ARCHIVED"),
+    ]);
+
+    const rawPlan = sub?.plan;
+    const planObj = rawPlan ? (Array.isArray(rawPlan) ? rawPlan[0] : rawPlan) : null;
+
+    const orgSuspended = orgStatus !== "ACTIVE";
+    const subOperational = !orgSuspended && isSubscriptionActiveOrTrial(sub ?? null);
+    const maxPrograms = planObj?.max_loyalty_programs ?? 1;
+    const currentPrograms = programsCount ?? 0;
+
+    const expiryIso =
+      sub?.status === "ACTIVE" ? sub.current_period_ends_at : sub?.trial_ends_at ?? null;
+    let daysRemaining: number | null = null;
+    if (expiryIso) {
+      daysRemaining = Math.ceil((new Date(expiryIso).getTime() - Date.now()) / 86400_000);
+    }
+
+    const planCode = planObj?.code ?? sub?.plan_code ?? "starter";
+    const features = resolvePlanFeatureFlags({
+      operational: subOperational,
+      planCode,
+      rawFeatureFlags:
+        planObj && "feature_flags" in planObj
+          ? (planObj.feature_flags as Record<string, unknown> | null)
+          : null,
+    });
+
+    return {
+      operational: subOperational,
+      status: sub?.status ?? "UNPAID",
+      planCode,
+      planName: planObj?.name ?? "Starter",
+      planNameAr: planObj?.name_ar ?? "الباقة الأساسية (Starter)",
+      priceEgp: Number(planObj?.price_egp ?? 300),
+      maxLoyaltyPrograms: maxPrograms,
+      activeProgramsCount: currentPrograms,
+      canCreateProgram: !orgSuspended && currentPrograms < maxPrograms,
+      canPublishProgram: subOperational,
+      currentPeriodEndsAt: sub?.current_period_ends_at ?? null,
+      trialEndsAt: sub?.trial_ends_at ?? null,
+      daysRemaining,
+      organizationSuspended: orgSuspended,
+      features,
+    };
+  },
+);
+
 export async function getMerchantEntitlements(
   auth: AuthContext & { membership: ActiveMembership },
 ): Promise<MerchantEntitlements> {
-  const supabase = await createSupabaseServerClient();
-  const orgId = auth.membership.organizationId;
-
-  const [{ data: sub }, { count: programsCount }] = await Promise.all([
-    supabase
-      .from("subscriptions")
-      .select(
-        "status, plan_code, trial_ends_at, current_period_ends_at, plan:plans!subscriptions_plan_id_fkey(code, name, name_ar, price_egp, max_loyalty_programs, feature_flags)",
-      )
-      .eq("organization_id", orgId)
-      .maybeSingle(),
-    supabase
-      .from("loyalty_programs")
-      .select("id", { count: "exact", head: true })
-      .eq("organization_id", orgId)
-      .is("deleted_at", null)
-      .neq("status", "ARCHIVED"),
-  ]);
-
-  const rawPlan = sub?.plan;
-  const planObj = rawPlan ? (Array.isArray(rawPlan) ? rawPlan[0] : rawPlan) : null;
-
-  const orgSuspended = auth.membership.organization.status !== "ACTIVE";
-  const subOperational = !orgSuspended && isSubscriptionActiveOrTrial(sub ?? null);
-  const maxPrograms = planObj?.max_loyalty_programs ?? 1;
-  const currentPrograms = programsCount ?? 0;
-
-  const expiryIso =
-    sub?.status === "ACTIVE" ? sub.current_period_ends_at : sub?.trial_ends_at ?? null;
-  let daysRemaining: number | null = null;
-  if (expiryIso) {
-    daysRemaining = Math.ceil((new Date(expiryIso).getTime() - Date.now()) / 86400_000);
-  }
-
-  const planCode = planObj?.code ?? sub?.plan_code ?? "starter";
-  const features = resolvePlanFeatureFlags({
-    operational: subOperational,
-    planCode,
-    rawFeatureFlags:
-      planObj && "feature_flags" in planObj
-        ? (planObj.feature_flags as Record<string, unknown> | null)
-        : null,
-  });
-
-  return {
-    operational: subOperational,
-    status: sub?.status ?? "UNPAID",
-    planCode,
-    planName: planObj?.name ?? "Starter",
-    planNameAr: planObj?.name_ar ?? "الباقة الأساسية (Starter)",
-    priceEgp: Number(planObj?.price_egp ?? 300),
-    maxLoyaltyPrograms: maxPrograms,
-    activeProgramsCount: currentPrograms,
-    canCreateProgram: !orgSuspended && currentPrograms < maxPrograms,
-    canPublishProgram: subOperational,
-    currentPeriodEndsAt: sub?.current_period_ends_at ?? null,
-    trialEndsAt: sub?.trial_ends_at ?? null,
-    daysRemaining,
-    organizationSuspended: orgSuspended,
-    features,
-  };
+  return fetchMerchantEntitlementsCached(
+    auth.membership.organizationId,
+    auth.membership.organization.status,
+  );
 }

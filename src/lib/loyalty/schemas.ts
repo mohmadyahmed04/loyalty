@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { formatLocalizedRewardText } from "@/lib/qr/smart-qr-engine";
 import {
   BUSINESS_CATEGORIES,
   CARD_FONT_OPTIONS,
@@ -123,6 +124,13 @@ export const customerEnrollmentSchema = z.object({
     error: "الموافقة على حفظ البيانات مطلوبة لإصدار بطاقتك",
   }),
   marketingConsent: z.boolean().optional().default(false),
+  idempotencyKey: z
+    .string()
+    .trim()
+    .min(8)
+    .max(120)
+    .regex(/^[A-Za-z0-9:_-]+$/)
+    .optional(),
 });
 
 export const customerRecoverySchema = z
@@ -262,12 +270,46 @@ export function buildHumanReadableOfferSummary(
   offer: Pick<
     z.infer<typeof loyaltyOfferConfigSchema>,
     "requiredVisits" | "stampsPerVisit" | "rewardTitle" | "minimumPurchaseAmount" | "welcomeStamp"
-  >,
+  > & {
+    programType?: "VISITS" | "POINTS";
+    pointsEarningMode?: "PER_PURCHASE" | "FIXED_PER_VISIT";
+    pointsPerUnit?: number;
+    egpPerPoint?: number;
+  },
   locale: "en" | "ar" = "en",
 ): string {
   const totalStamps = offer.requiredVisits;
+  const isPoints = offer.programType === "POINTS";
+  const rewardText = formatLocalizedRewardText(offer.rewardTitle, locale);
+
+  if (isPoints) {
+    const pts = offer.pointsPerUnit || 1;
+    const egp = offer.egpPerPoint || 10;
+    if (locale === "ar") {
+      const earnRule =
+        offer.pointsEarningMode === "FIXED_PER_VISIT"
+          ? `اكسب ${pts} نقطة في كل زيارة`
+          : `اكسب ${pts} نقطة لكل ${egp} جنيه`;
+      const minSpend =
+        offer.minimumPurchaseAmount && offer.minimumPurchaseAmount > 0
+          ? ` (الحد الأدنى للشراء ${offer.minimumPurchaseAmount})`
+          : "";
+      return `${earnRule}، واجمع ${totalStamps} نقطة واحصل على ${rewardText}.${minSpend}`;
+    }
+
+    const earnRule =
+      offer.pointsEarningMode === "FIXED_PER_VISIT"
+        ? `Earn ${pts} point${pts === 1 ? "" : "s"} per visit`
+        : `Earn ${pts} point${pts === 1 ? "" : "s"} per ${egp} EGP`;
+    const minSpend =
+      offer.minimumPurchaseAmount && offer.minimumPurchaseAmount > 0
+        ? ` Minimum spend ${offer.minimumPurchaseAmount} per qualifying visit.`
+        : "";
+    return `${earnRule} and collect ${totalStamps} points to unlock ${rewardText}.${minSpend}`;
+  }
+
   if (locale === "ar") {
-    const base = `اجمع ${totalStamps} أختام واحصل على ${offer.rewardTitle}.`;
+    const base = `اجمع ${totalStamps} أختام واحصل على ${rewardText}.`;
     const minSpend =
       offer.minimumPurchaseAmount && offer.minimumPurchaseAmount > 0
         ? ` (الحد الأدنى للشراء ${offer.minimumPurchaseAmount})`
@@ -276,7 +318,7 @@ export function buildHumanReadableOfferSummary(
     return `${base}${minSpend}${welcome}`;
   }
 
-  const base = `Collect ${totalStamps} stamp${totalStamps === 1 ? "" : "s"} and receive ${offer.rewardTitle}.`;
+  const base = `Collect ${totalStamps} stamp${totalStamps === 1 ? "" : "s"} and receive ${rewardText}.`;
   const minSpend =
     offer.minimumPurchaseAmount && offer.minimumPurchaseAmount > 0
       ? ` Minimum spend ${offer.minimumPurchaseAmount} per qualifying visit.`

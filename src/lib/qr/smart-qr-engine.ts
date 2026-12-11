@@ -220,36 +220,101 @@ export function getDefaultQrTemplateForCategory(category: BusinessCategory): QrT
   }
 }
 
+export type QrVisualStyleId = "classic" | "soft" | "minimal" | "elegant";
+
+export const QR_VISUAL_STYLES: Array<{
+  id: QrVisualStyleId;
+  labelAr: string;
+  labelEn: string;
+  moduleStyle: QrModuleStyle;
+  finderStyle: QrFinderStyle;
+}> = [
+  { id: "classic", labelAr: "كلاسيكي", labelEn: "Classic", moduleStyle: "square", finderStyle: "square" },
+  { id: "soft", labelAr: "ناعم", labelEn: "Soft", moduleStyle: "rounded", finderStyle: "rounded" },
+  { id: "minimal", labelAr: "بسيط", labelEn: "Minimal", moduleStyle: "square", finderStyle: "rounded" },
+  { id: "elegant", labelAr: "أنيق", labelEn: "Elegant", moduleStyle: "rounded", finderStyle: "dots" },
+];
+
+/**
+ * Normalizes raw/mixed reward strings (e.g. "discount %15", "free_product")
+ * into clean, natural Arabic or English display text.
+ */
+export function formatLocalizedRewardText(
+  rawReward: string | null | undefined,
+  locale: "ar" | "en",
+): string {
+  const raw = (rawReward || "").trim();
+  if (!raw) {
+    return locale === "ar" ? "مكافأتك المجانية" : "your free reward";
+  }
+
+  const lower = raw.toLowerCase();
+
+  // Handle fixed EGP discounts like "fixed_discount 50", "discount 50 egp", "خصم 50 جنيه"
+  const fixedMatch = raw.match(
+    /(?:fixed_discount|discount|خصم)\s*[:\-]?\s*(\d+(?:\.\d+)?)\s*(?:egp|ج\.م|جنيه|le)\b/i,
+  ) || (lower.startsWith("fixed_discount") ? raw.match(/(\d+(?:\.\d+)?)/) : null);
+  if (fixedMatch && !raw.includes("%")) {
+    const amt = fixedMatch[1];
+    return locale === "ar" ? `خصم ${amt} ج.م` : `${amt} EGP discount`;
+  }
+
+  // Handle percentage discounts like "discount %15", "discount 15%", "percentage_discount 15", "خصم %15"
+  const pctMatch =
+    raw.match(/(?:percentage_discount|discount|خصم)\s*[:\-]?\s*%\s*(\d+(?:\.\d+)?)/i) ||
+    raw.match(/(?:percentage_discount|discount|خصم)\s*[:\-]?\s*(\d+(?:\.\d+)?)\s*%/i) ||
+    (lower.includes("percentage_discount") ? raw.match(/(\d+(?:\.\d+)?)/) : null) ||
+    raw.match(/^%?\s*(\d+(?:\.\d+)?)\s*%\s*(?:discount|off|خصم)?$/i);
+  if (pctMatch) {
+    const pct = pctMatch[1];
+    return locale === "ar" ? `خصم ${pct}%` : `a ${pct}% discount`;
+  }
+
+  if (lower === "free_product" || lower === "free product") {
+    return locale === "ar" ? "منتج مجاني" : "a free product";
+  }
+  if (lower === "free_service" || lower === "free service") {
+    return locale === "ar" ? "خدمة مجانية" : "a free service";
+  }
+  if (lower === "promo_credit" || lower === "promotional_credit" || lower === "credit") {
+    return locale === "ar" ? "رصيد هدية" : "promotional credit";
+  }
+
+  // Fix reversed Arabic percentage like "%15" -> "15%"
+  return raw.replace(/%(\d+(?:\.\d+)?)/g, "$1%");
+}
+
 export function buildSmartQrCopy(
   offer: Partial<LoyaltyOfferConfig> | null | undefined,
   locale: "ar" | "en",
 ): string {
   const isAr = locale === "ar";
   const programType = offer?.programType === "POINTS" ? "POINTS" : "VISITS";
-  const rewardTitle = (offer?.rewardTitle || "").trim();
+  const hasReward = Boolean((offer?.rewardTitle || "").trim());
+  const rewardText = formatLocalizedRewardText(offer?.rewardTitle, locale);
 
   if (programType === "POINTS") {
     const reqPts = Math.max(2, Number(offer?.requiredVisits || 100));
     const egpPerPt = Math.max(1, Number(offer?.egpPerPoint || 10));
     const ptsPerUnit = Math.max(1, Number(offer?.pointsPerUnit || 1));
     if (isAr) {
-      return rewardTitle
-        ? `اجمع ${ptsPerUnit} نقطة مع كل ${egpPerPt} ج.م واستبدل ${reqPts} نقطة بـ: ${rewardTitle}.`
+      return hasReward
+        ? `اجمع ${ptsPerUnit} نقطة مع كل ${egpPerPt} ج.م واستبدل ${reqPts} نقطة واحصل على ${rewardText}.`
         : "اجمع نقاط مع مشترياتك واستبدلها بمكافآت.";
     }
-    return rewardTitle
-      ? `Earn ${ptsPerUnit} pt per ${egpPerPt} EGP and redeem ${reqPts} pts for ${rewardTitle}.`
+    return hasReward
+      ? `Earn ${ptsPerUnit} pt per ${egpPerPt} EGP and redeem ${reqPts} pts for ${rewardText}.`
       : "Earn points on your purchases and redeem them for rewards.";
   }
 
   const reqVisits = Math.max(2, Number(offer?.requiredVisits || 6));
   if (isAr) {
-    return rewardTitle
-      ? `أكمل ${reqVisits} زيارات مؤهلة واحصل على: ${rewardTitle}.`
+    return hasReward
+      ? `أكمل ${reqVisits} زيارات مؤهلة واحصل على ${rewardText}.`
       : `أكمل ${reqVisits} زيارات مؤهلة واحصل على مكافأتك.`;
   }
-  return rewardTitle
-    ? `Complete ${reqVisits} qualifying visits and get: ${rewardTitle}.`
+  return hasReward
+    ? `Complete ${reqVisits} qualifying visits and receive ${rewardText}.`
     : `Complete ${reqVisits} qualifying visits to unlock your reward.`;
 }
 
@@ -349,16 +414,34 @@ function isFinderModule(row: number, col: number, size: number): boolean {
 }
 
 function isCenterLogoMask(row: number, col: number, size: number, logoScalePct: number): boolean {
-  const ratio = Math.min(0.2, Math.max(0.1, logoScalePct / 100));
-  const halfSpan = Math.ceil((size * ratio) / 2);
+  const ratio = Math.min(0.18, Math.max(0.1, logoScalePct / 100));
+  const halfSpan = Math.max(1, Math.floor((size * ratio) / 2));
   const center = Math.floor(size / 2);
   return Math.abs(row - center) <= halfSpan && Math.abs(col - center) <= halfSpan;
+}
+
+export async function inlineImageAsDataUrl(url: string | null | undefined): Promise<string | null> {
+  if (!url) return null;
+  if (url.startsWith("data:")) return url;
+  try {
+    const res = await fetch(url, { mode: "cors", credentials: "same-origin" });
+    if (!res.ok) return null;
+    const blob = await res.blob();
+    return await new Promise<string | null>((resolve) => {
+      const reader = new FileReader();
+      reader.onloadend = () => resolve(typeof reader.result === "string" ? reader.result : null);
+      reader.onerror = () => resolve(null);
+      reader.readAsDataURL(blob);
+    });
+  } catch {
+    return null;
+  }
 }
 
 export function buildBrandedQrSvg(opts: BrandedQrOptions): string {
   const quiet = Math.max(4, opts.quietZoneModules ?? 4);
   const showLogo = Boolean(opts.showLogo && opts.logoDataUrl);
-  const logoPct = Math.min(20, Math.max(12, opts.logoScalePct ?? 16));
+  const logoPct = Math.min(18, Math.max(12, opts.logoScalePct ?? 15));
 
   const qr = QRCode.create(opts.url, {
     errorCorrectionLevel: showLogo ? "H" : "M",
@@ -401,9 +484,9 @@ export function buildBrandedQrSvg(opts: BrandedQrOptions): string {
     const outer = 7 * cell;
     const innerBg = 5 * cell;
     const core = 3 * cell;
-    const outerR = opts.finderStyle === "square" ? 0 : opts.finderStyle === "rounded" ? 12 : 20;
-    const innerR = opts.finderStyle === "square" ? 0 : opts.finderStyle === "rounded" ? 8 : 14;
-    const coreR = opts.finderStyle === "square" ? 0 : opts.finderStyle === "rounded" ? 6 : 15;
+    const outerR = opts.finderStyle === "square" ? 0 : opts.finderStyle === "rounded" ? 10 : 18;
+    const innerR = opts.finderStyle === "square" ? 0 : opts.finderStyle === "rounded" ? 6 : 12;
+    const coreR = opts.finderStyle === "square" ? 0 : opts.finderStyle === "rounded" ? 4 : 15;
     return [
       `<rect x="${fx}" y="${fy}" width="${outer}" height="${outer}" rx="${outerR}" fill="${opts.foreground}" />`,
       `<rect x="${fx + cell}" y="${fy + cell}" width="${innerBg}" height="${innerBg}" rx="${innerR}" fill="${opts.background}" />`,

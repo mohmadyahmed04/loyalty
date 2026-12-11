@@ -207,7 +207,7 @@ export function DashboardShell({
   return (
     <div className="min-h-dvh flex bg-[#F8F9FB] overflow-x-hidden">
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:block w-64 shrink-0 sticky top-0 h-screen">
+      <aside className="hidden lg:block w-64 shrink-0 sticky top-0 h-screen no-print">
         {sidebarContent}
       </aside>
 
@@ -252,7 +252,7 @@ export function DashboardShell({
           </Link>
         </header>
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 pb-[calc(6rem+env(safe-area-inset-bottom))] lg:pb-8 max-w-7xl w-full mx-auto">
+        <main className="flex-1 p-4 sm:p-6 lg:p-8 pb-[calc(6.75rem+env(safe-area-inset-bottom))] lg:pb-8 max-w-7xl w-full mx-auto">
           {children}
         </main>
       </div>

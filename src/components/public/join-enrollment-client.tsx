@@ -27,6 +27,10 @@ interface JoinEnrollmentClientProps {
     offer_title: string;
     reward_title: string;
     reward_description: string;
+    program_type?: "VISITS" | "POINTS";
+    points_earning_mode?: "PER_PURCHASE" | "FIXED_PER_VISIT";
+    points_per_unit?: number;
+    egp_per_point?: number;
     required_stamps: number;
     stamps_per_visit: number;
     minimum_purchase_amount: number | null;
@@ -68,8 +72,15 @@ export function JoinEnrollmentClient({
   const [savedRef, setSavedRef] = React.useState<{ cardCode?: string } | null>(null);
 
   const [submitting, setSubmitting] = React.useState(false);
+  const submittingRef = React.useRef(false);
+  const idempotencyKeyRef = React.useRef<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
+  const [incidentRef, setIncidentRef] = React.useState<string | null>(null);
   const [recoveryNotice, setRecoveryNotice] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    idempotencyKeyRef.current = null;
+  }, [slug, firstName, lastName, phone]);
 
   React.useEffect(() => {
     try {
@@ -83,13 +94,18 @@ export function JoinEnrollmentClient({
     }
   }, [slug]);
 
+  const isPointsProgram = version.program_type === "POINTS";
   const offerSummary = buildHumanReadableOfferSummary(
     {
+      programType: version.program_type ?? "VISITS",
+      pointsEarningMode: version.points_earning_mode,
+      pointsPerUnit: version.points_per_unit,
+      egpPerPoint: version.egp_per_point,
       requiredVisits: version.required_stamps,
       stampsPerVisit: version.stamps_per_visit,
       rewardTitle: version.reward_title,
       minimumPurchaseAmount: version.minimum_purchase_amount,
-      welcomeStamp: version.welcome_stamp,
+      welcomeStamp: isPointsProgram ? false : version.welcome_stamp,
     },
     locale,
   );
@@ -108,7 +124,10 @@ export function JoinEnrollmentClient({
 
   async function handleEnrollSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (submittingRef.current) return;
+
     setError(null);
+    setIncidentRef(null);
     setRecoveryNotice(null);
 
     if (!/^\d{4,6}$/.test(recoveryPin.trim())) {
@@ -129,6 +148,15 @@ export function JoinEnrollmentClient({
       return;
     }
 
+    if (!idempotencyKeyRef.current) {
+      const rand =
+        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+          ? crypto.randomUUID().replace(/-/g, "")
+          : `${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+      idempotencyKeyRef.current = `web_${rand}`;
+    }
+
+    submittingRef.current = true;
     setSubmitting(true);
     try {
       const res = await fetch("/api/public/enroll", {
@@ -142,15 +170,19 @@ export function JoinEnrollmentClient({
           recoveryPin: recoveryPin.trim(),
           privacyConsent,
           marketingConsent,
+          idempotencyKey: idempotencyKeyRef.current,
         }),
       });
       const json = await res.json();
 
       if (!res.ok) {
+        if (json.incidentRef) {
+          setIncidentRef(String(json.incidentRef));
+        }
         setError(
           json.error ||
             (isAr
-              ? "مقدرناش نكمل التسجيل دلوقتي. راجع بياناتك وحاول تاني."
+              ? "حصلت مشكلة أثناء التسجيل. حاول مرة تانية أو تواصل مع المحل."
               : "Could not complete registration."),
         );
         return;
@@ -175,10 +207,11 @@ export function JoinEnrollmentClient({
     } catch {
       setError(
         isAr
-          ? "في مشكلة في الاتصال بالإنترنت. اتأكد من الشبكة وحاول تاني."
-          : "Network error while enrolling.",
+          ? "الاتصال بالإنترنت ضعيف. حاول مرة تانية."
+          : "Network error while enrolling. Please try again.",
       );
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   }
@@ -297,7 +330,7 @@ export function JoinEnrollmentClient({
             rewardDescription: version.reward_description,
             requiredVisits: version.required_stamps,
           }}
-          filledStamps={version.welcome_stamp ? 1 : 0}
+          filledStamps={!isPointsProgram && version.welcome_stamp ? 1 : 0}
           locale={locale}
         />
 
@@ -381,8 +414,13 @@ export function JoinEnrollmentClient({
           ) : mode === "enroll" ? (
             <form onSubmit={handleEnrollSubmit} className="space-y-4">
               {error && (
-                <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-medium text-rose-700 leading-relaxed">
-                  {error}
+                <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-medium text-rose-700 leading-relaxed space-y-1">
+                  <p>{error}</p>
+                  {incidentRef && (
+                    <p className="text-[11px] font-mono text-rose-600">
+                      {isAr ? `رقم المرجع: ${incidentRef}` : `Incident ref: ${incidentRef}`}
+                    </p>
+                  )}
                 </div>
               )}
 
@@ -442,7 +480,15 @@ export function JoinEnrollmentClient({
                   maxLength={6}
                   placeholder="••••"
                   value={recoveryPin}
-                  onChange={(e) => setRecoveryPin(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                  onChange={(e) =>
+                    setRecoveryPin(
+                      e.target.value
+                        .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+                        .replace(/[\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
+                        .replace(/\D/g, "")
+                        .slice(0, 6),
+                    )
+                  }
                 />
                 <p className="text-[11px] text-slate-500">
                   {isAr
@@ -503,8 +549,13 @@ export function JoinEnrollmentClient({
               )}
 
               {error && (
-                <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-medium text-rose-700 leading-relaxed">
-                  {error}
+                <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-medium text-rose-700 leading-relaxed space-y-1">
+                  <p>{error}</p>
+                  {incidentRef && (
+                    <p className="text-[11px] font-mono text-rose-600">
+                      {isAr ? `رقم المرجع: ${incidentRef}` : `Incident ref: ${incidentRef}`}
+                    </p>
+                  )}
                 </div>
               )}
 

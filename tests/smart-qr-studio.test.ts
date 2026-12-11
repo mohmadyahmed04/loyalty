@@ -6,10 +6,13 @@ import {
   buildSmartQrCopy,
   decodeQrFromRgbaBuffer,
   evaluateQrDesignSafety,
+  formatLocalizedRewardText,
   getDefaultQrTemplateForCategory,
   inheritMerchantBrandPalette,
   QR_TEMPLATES,
+  QR_VISUAL_STYLES,
 } from "../src/lib/qr/smart-qr-engine";
+import { FORMAT_DIMENSIONS } from "../src/lib/qr/poster-renderer";
 
 describe("Recall Smart QR Studio — Engine, Copy, Contrast & Decoding Reliability", () => {
   it("provides 6 distinct creative templates and maps categories to appropriate defaults", () => {
@@ -131,5 +134,31 @@ describe("Recall Smart QR Studio — Engine, Copy, Contrast & Decoding Reliabili
     }
     const decoded = decodeQrFromRgbaBuffer(rgba, total, total);
     expect(decoded).toBe(targetUrl);
+  });
+
+  it("normalizes raw/mixed reward enums and reversed percentages into natural Arabic and English", () => {
+    expect(formatLocalizedRewardText("discount %15", "ar")).toBe("خصم 15%");
+    expect(formatLocalizedRewardText("discount 15%", "en")).toBe("a 15% discount");
+    expect(formatLocalizedRewardText("fixed_discount 50", "ar")).toBe("خصم 50 ج.م");
+    expect(formatLocalizedRewardText("free_product", "ar")).toBe("منتج مجاني");
+    expect(formatLocalizedRewardText("free_service", "en")).toBe("a free service");
+
+    const copy = buildSmartQrCopy(
+      { programType: "VISITS", requiredVisits: 4, rewardTitle: "discount %15" },
+      "ar",
+    );
+    expect(copy).toBe("أكمل 4 زيارات مؤهلة واحصل على خصم 15%.");
+    expect(copy).not.toContain("discount");
+    expect(copy).not.toContain("%15");
+  });
+
+  it("defines exact export dimensions for all supported formats and 4 safe visual styles", () => {
+    expect(QR_VISUAL_STYLES.map((s) => s.labelAr)).toEqual(["كلاسيكي", "ناعم", "بسيط", "أنيق"]);
+    expect(FORMAT_DIMENSIONS.square_1080x1080).toEqual([1080, 1080]);
+    expect(FORMAT_DIMENSIONS.story_1080x1920).toEqual([1080, 1920]);
+    expect(FORMAT_DIMENSIONS.poster_a4).toEqual([2480, 3508]);
+    expect(FORMAT_DIMENSIONS.poster_a5).toEqual([1748, 2480]);
+    expect(FORMAT_DIMENSIONS.countertop).toEqual([1500, 2100]);
+    expect(FORMAT_DIMENSIONS.standalone).toEqual([1200, 1200]);
   });
 });

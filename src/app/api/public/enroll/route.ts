@@ -15,28 +15,92 @@ import {
 } from "@/lib/security/customer-session";
 import { trackFunnelEventServer } from "@/lib/analytics/funnel";
 
+function getDeploymentVersion(): string {
+  return (
+    process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 12) ||
+    process.env.VERCEL_DEPLOYMENT_ID ||
+    "local"
+  );
+}
+
+function logEnrollmentFailure(params: {
+  requestId: string;
+  slug?: string;
+  programId?: string | null;
+  stage: string;
+  category: string;
+  dbCode?: string | null;
+}) {
+  console.error(
+    JSON.stringify({
+      event: "customer_enrollment_failure",
+      requestId: params.requestId,
+      timestamp: new Date().toISOString(),
+      merchantRef: params.slug ? params.slug.toLowerCase().slice(0, 120) : null,
+      programRef: params.programId || null,
+      stage: params.stage,
+      category: params.category,
+      dbCode: params.dbCode || null,
+      deploymentVersion: getDeploymentVersion(),
+    }),
+  );
+}
+
 export async function POST(request: Request) {
+  const requestId = `req_${generateOpaqueToken(8)}`;
+  let merchantSlug: string | undefined;
+
   try {
     if (!getSupabasePublicEnv().isConfigured) {
+      logEnrollmentFailure({
+        requestId,
+        stage: "env_check",
+        category: "SERVICE_UNCONFIGURED",
+      });
       return NextResponse.json(
-        { error: "الخدمة غير مهيأة حالياً. يرجى المحاولة لاحقاً." },
+        {
+          error: "حصلت مشكلة أثناء التسجيل. حاول مرة تانية أو تواصل مع المحل.",
+          category: "SYSTEM_ERROR",
+          incidentRef: requestId,
+        },
         { status: 503 },
       );
     }
 
-    const body = await request.json();
-    const parsed = customerEnrollmentSchema.safeParse(body);
-    if (!parsed.success) {
+    let body: unknown;
+    try {
+      body = await request.json();
+    } catch {
       return NextResponse.json(
-        { error: parsed.error.issues[0]?.message || "يرجى مراجعة البيانات المدخلة." },
+        { error: "يرجى مراجعة البيانات المدخلة.", category: "VALIDATION_ERROR" },
         { status: 400 },
       );
     }
 
+    const parsed = customerEnrollmentSchema.safeParse(body);
+    if (!parsed.success) {
+      const firstIssue = parsed.error.issues[0];
+      const isPhoneIssue = firstIssue?.path?.[0] === "phone";
+      return NextResponse.json(
+        {
+          error: isPhoneIssue
+            ? "راجع رقم تليفونك وحاول مرة تانية."
+            : firstIssue?.message || "يرجى مراجعة البيانات المدخلة.",
+          category: isPhoneIssue ? "INVALID_PHONE" : "VALIDATION_ERROR",
+        },
+        { status: 400 },
+      );
+    }
+
+    merchantSlug = parsed.data.slug.toLowerCase();
+
     const normalized = normalizePhoneNumber(parsed.data.phone, "EG");
     if (!normalized.valid || !normalized.e164 || !normalized.masked) {
       return NextResponse.json(
-        { error: "رقم الموبايل غير صحيح. اكتب رقم مصري (مثل 010...) أو رقم دولي صحيح." },
+        {
+          error: "راجع رقم تليفونك وحاول مرة تانية.",
+          category: "INVALID_PHONE",
+        },
         { status: 400 },
       );
     }
@@ -45,22 +109,37 @@ export async function POST(request: Request) {
     const { ipHash, uaHash } = extractRequestSignals(request);
 
     // Rate limit per IP + slug (15 enrollments / 10 min)
-    const { data: rl } = await admin.rpc("check_and_increment_rate_limit", {
-      p_bucket_key: `enroll:ip:${ipHash}:${parsed.data.slug.toLowerCase()}`,
+    const { data: rl, error: rlError } = await admin.rpc("check_and_increment_rate_limit", {
+      p_bucket_key: `enroll:ip:${ipHash}:${merchantSlug}`,
       p_window_seconds: 600,
       p_max_requests: 15,
     });
 
+    if (rlError) {
+      logEnrollmentFailure({
+        requestId,
+        slug: merchantSlug,
+        stage: "rate_limit",
+        category: "RATE_LIMIT_RPC_ERROR",
+        dbCode: rlError.code,
+      });
+    }
+
     if (rl && rl.allowed === false) {
       return NextResponse.json(
-        { error: "محاولات كثيرة في وقت قصير. استنّى شوية وحاول تاني." },
+        {
+          error: "محاولات كثيرة في وقت قصير. استنّى شوية وحاول تاني.",
+          category: "RATE_LIMITED",
+        },
         { status: 429 },
       );
     }
 
     const creds = issueNewCardCredentials();
     const sessionToken = generateOpaqueToken(32);
-    const idempotencyKey = `enroll:${generateOpaqueToken(16)}`;
+    const idempotencyKey = parsed.data.idempotencyKey
+      ? `enroll:${parsed.data.idempotencyKey}`
+      : `enroll:${generateOpaqueToken(16)}`;
     const pinHash = parsed.data.recoveryPin ? hashRecoveryPin(parsed.data.recoveryPin) : null;
 
     const { data, error } = await admin.rpc("enroll_customer_with_card", {
@@ -85,28 +164,71 @@ export async function POST(request: Request) {
     if (error) {
       const msg = error.message || "";
       if (msg.includes("SUBSCRIPTION_INACTIVE") || msg.includes("PROGRAM_UNAVAILABLE")) {
+        logEnrollmentFailure({
+          requestId,
+          slug: merchantSlug,
+          stage: "program_or_subscription_validation",
+          category: msg.includes("SUBSCRIPTION_INACTIVE")
+            ? "SUBSCRIPTION_INACTIVE"
+            : "PROGRAM_UNAVAILABLE",
+          dbCode: error.code,
+        });
         return NextResponse.json(
-          { error: "التسجيل في البرنامج ده متوقف مؤقتاً. اسأل الكاشير في المكان." },
+          {
+            error: "برنامج الولاء غير متاح حاليًا. تواصل مع المحل.",
+            category: "PROGRAM_UNAVAILABLE",
+          },
           { status: 403 },
         );
       }
       if (msg.includes("JOIN_LINK_NOT_FOUND")) {
+        logEnrollmentFailure({
+          requestId,
+          slug: merchantSlug,
+          stage: "join_link_validation",
+          category: "JOIN_LINK_NOT_FOUND",
+          dbCode: error.code,
+        });
         return NextResponse.json(
-          { error: "رابط برنامج الولاء غير موجود أو تم إيقافه." },
+          {
+            error: "برنامج الولاء غير متاح حاليًا. تواصل مع المحل.",
+            category: "JOIN_LINK_NOT_FOUND",
+          },
           { status: 404 },
         );
       }
+      if (msg.includes("PRIVACY_CONSENT_REQUIRED")) {
+        return NextResponse.json(
+          {
+            error: "الموافقة على حفظ البيانات مطلوبة لإصدار بطاقتك",
+            category: "VALIDATION_ERROR",
+          },
+          { status: 400 },
+        );
+      }
+
+      logEnrollmentFailure({
+        requestId,
+        slug: merchantSlug,
+        stage: "enroll_customer_with_card_rpc",
+        category: "DATABASE_TRANSACTION_FAILED",
+        dbCode: error.code,
+      });
       return NextResponse.json(
-        { error: "تعذر إكمال التسجيل حالياً. حاول مرة تانية." },
-        { status: 400 },
+        {
+          error: "حصلت مشكلة أثناء التسجيل. حاول مرة تانية أو تواصل مع المحل.",
+          category: "SYSTEM_ERROR",
+          incidentRef: requestId,
+        },
+        { status: 500 },
       );
     }
 
     if (data?.outcome === "ENROLLED" && data.program_id) {
       await trackFunnelEventServer({
         eventName: "first_customer_registered",
-        anonymousSessionId: ipHash || String(data.loyalty_account_id || parsed.data.slug),
-        pagePath: `/join/${parsed.data.slug.toLowerCase()}`,
+        anonymousSessionId: ipHash || String(data.loyalty_account_id || merchantSlug),
+        pagePath: `/join/${merchantSlug}`,
       });
       const cardPath = `/card/${creds.rawAccessToken}`;
       const response = NextResponse.json({
@@ -133,8 +255,18 @@ export async function POST(request: Request) {
         "لو عندك بطاقة مسجّلة بالفعل في المتجر ده، تقدر تفتحها فوراً عن طريق تأكيد رقم موبايلك مع الرمز السري (PIN) أو رمز الاسترجاع من الكاشير.",
     });
   } catch {
+    logEnrollmentFailure({
+      requestId,
+      slug: merchantSlug,
+      stage: "unhandled_exception",
+      category: "UNEXPECTED_SYSTEM_ERROR",
+    });
     return NextResponse.json(
-      { error: "حصل خطأ غير متوقع أثناء التسجيل. حاول مرة تانية." },
+      {
+        error: "حصلت مشكلة أثناء التسجيل. حاول مرة تانية أو تواصل مع المحل.",
+        category: "SYSTEM_ERROR",
+        incidentRef: requestId,
+      },
       { status: 500 },
     );
   }

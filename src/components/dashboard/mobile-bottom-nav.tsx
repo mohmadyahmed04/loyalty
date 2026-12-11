@@ -164,6 +164,7 @@ export function MobileBottomNav({
               <Link
                 key={item.href}
                 href={item.href}
+                prefetch={true}
                 aria-label={item.label}
                 className="flex flex-col items-center justify-center -mt-6"
               >
@@ -186,6 +187,7 @@ export function MobileBottomNav({
             <Link
               key={item.href}
               href={item.href}
+              prefetch={true}
               aria-current={active ? "page" : undefined}
               className={cn(
                 "flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[11px] transition-colors",

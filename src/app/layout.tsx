@@ -23,18 +23,24 @@ const inter = Inter({
   subsets: ["latin"],
   variable: "--font-inter",
   weight: ["400", "500", "600", "700"],
+  preload: false,
+  display: "swap",
 });
 
 const dmSans = DM_Sans({
   subsets: ["latin"],
   variable: "--font-dm-sans",
   weight: ["400", "500", "600", "700"],
+  preload: false,
+  display: "swap",
 });
 
 const playfair = Playfair_Display({
   subsets: ["latin"],
   variable: "--font-playfair",
   weight: ["500", "600", "700"],
+  preload: false,
+  display: "swap",
 });
 
 const cairo = Cairo({
@@ -48,6 +54,8 @@ const ibmPlexArabic = IBM_Plex_Sans_Arabic({
   subsets: ["arabic", "latin"],
   variable: "--font-ibm-plex-arabic",
   weight: ["400", "500", "600", "700"],
+  preload: false,
+  display: "swap",
 });
 
 export const metadata: Metadata = {
