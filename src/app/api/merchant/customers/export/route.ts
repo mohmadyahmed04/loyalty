@@ -35,7 +35,7 @@ export async function GET() {
     await Promise.all([
       supabase
         .from("customers")
-        .select("id, first_name, last_name, phone_masked, marketing_consent, status, created_at")
+        .select("id, first_name, last_name, phone_e164, phone_masked, marketing_consent, status, created_at")
         .eq("organization_id", orgId)
         .neq("status", "ANONYMIZED")
         .is("deleted_at", null)
@@ -94,7 +94,7 @@ export async function GET() {
       "Customer ID",
       "First Name",
       "Last Name",
-      "Phone (Masked)",
+      "Phone",
       "Status",
       "Marketing Consent",
       "Enrolled At",
@@ -125,7 +125,7 @@ export async function GET() {
         c.id,
         c.first_name,
         c.last_name || "",
-        c.phone_masked,
+        c.phone_e164 || c.phone_masked,
         c.status,
         c.marketing_consent ? "GRANTED" : "NOT_GRANTED",
         c.created_at,

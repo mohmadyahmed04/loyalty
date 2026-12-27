@@ -30,6 +30,7 @@ export interface SegmentCustomerPreview {
   id: string;
   first_name: string;
   last_name: string | null;
+  phone_e164?: string | null;
   phone_masked: string;
   marketing_consent: boolean;
 }
@@ -392,7 +393,9 @@ export function RetentionValueDashboard({
                     >
                       {cust.first_name} {cust.last_name ?? ""}
                     </Link>
-                    <p className="text-[11px] text-slate-500 font-mono">{cust.phone_masked}</p>
+                    <p className="text-[11px] text-slate-600 font-mono" dir="ltr">
+                      {cust.phone_e164 || cust.phone_masked}
+                    </p>
                   </div>
                   <Badge variant={cust.marketing_consent ? "success" : "neutral"}>
                     {cust.marketing_consent

@@ -58,7 +58,7 @@ export default async function MerchantAnalyticsPage({
       .limit(1),
     supabase
       .from("customers")
-      .select("id, first_name, last_name, phone_masked, status, marketing_consent, created_at")
+      .select("id, first_name, last_name, phone_e164, phone_masked, status, marketing_consent, created_at")
       .eq("organization_id", orgId)
       .is("deleted_at", null),
     supabase
@@ -107,6 +107,7 @@ export default async function MerchantAnalyticsPage({
           id: c.id,
           first_name: c.first_name,
           last_name: c.last_name,
+          phone_e164: c.phone_e164,
           phone_masked: c.phone_masked,
           marketing_consent: Boolean(c.marketing_consent),
         };

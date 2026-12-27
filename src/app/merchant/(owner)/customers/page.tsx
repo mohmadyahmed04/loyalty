@@ -300,8 +300,8 @@ export default async function MerchantCustomersPage({
                       <p className="text-sm font-bold text-[#142431] truncate">
                         {c.first_name} {c.last_name || ""}
                       </p>
-                      <p className="text-xs font-mono text-[#8196A5]" dir="ltr">
-                        {c.phone_masked}
+                      <p className="text-xs font-mono text-[#5C6378]" dir="ltr">
+                        {c.phone_e164 || c.phone_masked}
                       </p>
                     </div>
                     <Badge variant="indigo">
@@ -385,8 +385,8 @@ export default async function MerchantCustomersPage({
                         </p>
                       )}
                     </td>
-                    <td className="px-3 py-3 font-mono text-slate-600" dir="ltr">
-                      {c.phone_masked}
+                    <td className="px-3 py-3 font-mono text-slate-700" dir="ltr">
+                      {c.phone_e164 || c.phone_masked}
                     </td>
                     <td className="px-3 py-3 text-slate-500">
                       {formatShortDate(c.created_at, locale)}

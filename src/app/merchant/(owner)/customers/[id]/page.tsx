@@ -35,7 +35,7 @@ export default async function MerchantCustomerDetailPage({
   const [{ data: customer }, { data: account }, { data: rewards }] = await Promise.all([
     supabase
       .from("customers")
-      .select("id, first_name, last_name, phone_masked, phone_verified, marketing_consent, status, created_at")
+      .select("id, first_name, last_name, phone_e164, phone_masked, phone_verified, marketing_consent, status, created_at")
       .eq("id", id)
       .eq("organization_id", orgId)
       .maybeSingle(),
@@ -110,8 +110,8 @@ export default async function MerchantCustomerDetailPage({
               {formatLocalizedCustomerStatus(customer.status, locale)}
             </Badge>
           </div>
-          <p className="text-xs text-slate-500 font-mono" dir="ltr">
-            {customer.phone_masked} •{" "}
+          <p className="text-xs text-slate-600 font-mono" dir="ltr">
+            {customer.phone_e164 || customer.phone_masked} •{" "}
             {customer.phone_verified
               ? isAr
                 ? "هاتف موثق"
