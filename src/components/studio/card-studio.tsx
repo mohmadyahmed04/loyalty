@@ -42,6 +42,7 @@ import {
   extractRulesFingerprint,
   loyaltyOfferConfigSchema,
 } from "@/lib/loyalty/schemas";
+import { MERCHANT_CARD_THEME_PRESETS } from "@/lib/loyalty/brand-themes";
 import {
   STUDIO_COLOR_PALETTES,
   SYSTEM_CARD_TEMPLATES,
@@ -508,7 +509,7 @@ export function CardStudio({
 
             <Button type="button" variant="primary" size="sm" onClick={initiatePublish}>
               <Send className="h-4 w-4" />
-              <span>{isAr ? "نشر البطاقة" : "Publish"}</span>
+              <span>{isAr ? "شغّل البرنامج" : "Activate Program"}</span>
             </Button>
           </div>
         </div>
@@ -652,10 +653,10 @@ export function CardStudio({
               <TabsContent value="colors" className="space-y-4">
                 <div>
                   <Label className="mb-2 block">
-                    {isAr ? "لوحات ألوان جاهزة" : "Curated Color Palettes"}
+                    {isAr ? "ثيمات جاهزة لكارت محلك" : "Curated Card Themes"}
                   </Label>
                   <div className="grid grid-cols-4 gap-2">
-                    {STUDIO_COLOR_PALETTES.map((p) => (
+                    {MERCHANT_CARD_THEME_PRESETS.map((p) => (
                       <button
                         key={p.id}
                         type="button"
@@ -668,17 +669,17 @@ export function CardStudio({
                             accentColor: p.accentColor,
                           })
                         }
-                        className="group flex flex-col items-center gap-1 rounded-xl border border-zinc-200 p-1.5 hover:border-indigo-500 cursor-pointer"
-                        title={p.name}
+                        className="group flex flex-col items-center gap-1 rounded-[var(--radius-md)] border border-[var(--border)] bg-white p-1.5 transition-all duration-[180ms] hover:border-[var(--brand-primary)] hover:-translate-y-0.5 cursor-pointer"
+                        title={isAr ? p.nameAr : p.nameEn}
                       >
                         <div
                           className="h-7 w-full rounded-lg border border-black/10"
                           style={{
-                            background: `linear-gradient(135deg, ${p.backgroundColor} 50%, ${p.accentColor} 50%)`,
+                            background: `linear-gradient(135deg, ${p.backgroundColor} 55%, ${p.accentColor} 55%)`,
                           }}
                         />
-                        <span className="text-[10px] font-medium text-slate-600 truncate w-full text-center">
-                          {p.name.split(" ")[0]}
+                        <span className="text-[10px] font-medium text-[var(--muted-foreground)] truncate w-full text-center">
+                          {isAr ? p.nameAr.split(" ")[0] : p.nameEn.split(" ")[0]}
                         </span>
                       </button>
                     ))}
@@ -1098,7 +1099,7 @@ export function CardStudio({
 
           <div className="space-y-3">
             <div className="space-y-1.5">
-              <Label>{isAr ? "اسم البرنامج" : "Program Name"}</Label>
+              <Label>{isAr ? "سمّي برنامجك" : "Program Name"}</Label>
               <Input
                 value={snapshot.offer.programName}
                 onChange={(e) => updateOffer({ programName: e.target.value })}
@@ -1112,12 +1113,12 @@ export function CardStudio({
                 value={snapshot.offer.offerTitle}
                 onChange={(e) => updateOffer({ offerTitle: e.target.value })}
                 maxLength={100}
-                placeholder="Buy 8 coffees, get the 9th free"
+                placeholder={isAr ? "بعد 5 زيارات، مشروب مجاني" : "After 5 visits, get a free drink"}
               />
             </div>
 
             <div className="space-y-1.5">
-              <Label>{isAr ? "نوع برنامج الولاء" : "Program Type"}</Label>
+              <Label>{isAr ? "تحب تكافئ زباينك إزاي؟" : "How do you want to reward customers?"}</Label>
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
@@ -1129,13 +1130,18 @@ export function CardStudio({
                     })
                   }
                   className={cn(
-                    "rounded-xl border px-3 py-2 text-xs font-semibold transition cursor-pointer",
+                    "rounded-xl border px-3 py-2.5 text-start transition cursor-pointer",
                     (snapshot.offer.programType ?? "VISITS") === "VISITS"
-                      ? "border-[#123E5C] bg-[#123E5C]/8 text-[#123E5C]"
-                      : "border-zinc-200 bg-white text-slate-600 hover:bg-zinc-50",
+                      ? "border-[#6555DC] bg-[#6555DC]/8 text-[#6555DC]"
+                      : "border-[#E5E7EF] bg-white text-[#5C6378] hover:bg-[#F7F7FA]",
                   )}
                 >
-                  {isAr ? "زيارات / أختام" : "Visits / Stamps"}
+                  <span className="block text-xs font-bold">
+                    {isAr ? "كل زيارة تتحسب" : "Count Every Visit"}
+                  </span>
+                  <span className="block text-[10px] opacity-80 mt-0.5">
+                    {isAr ? "اجمع زيارات وخد هدية." : "Collect visits, earn a gift."}
+                  </span>
                 </button>
                 <button
                   type="button"
@@ -1150,13 +1156,18 @@ export function CardStudio({
                     })
                   }
                   className={cn(
-                    "rounded-xl border px-3 py-2 text-xs font-semibold transition cursor-pointer",
+                    "rounded-xl border px-3 py-2.5 text-start transition cursor-pointer",
                     snapshot.offer.programType === "POINTS"
-                      ? "border-[#123E5C] bg-[#123E5C]/8 text-[#123E5C]"
-                      : "border-zinc-200 bg-white text-slate-600 hover:bg-zinc-50",
+                      ? "border-[#6555DC] bg-[#6555DC]/8 text-[#6555DC]"
+                      : "border-[#E5E7EF] bg-white text-[#5C6378] hover:bg-[#F7F7FA]",
                   )}
                 >
-                  {isAr ? "نقاط على المشتريات" : "Points Program"}
+                  <span className="block text-xs font-bold">
+                    {isAr ? "كل جنيه يجيب نقاط" : "Points per Purchase"}
+                  </span>
+                  <span className="block text-[10px] opacity-80 mt-0.5">
+                    {isAr ? "تشتري أكتر، تجمع نقاط أكتر." : "Spend more, earn more points."}
+                  </span>
                 </button>
               </div>
             </div>
@@ -1166,11 +1177,11 @@ export function CardStudio({
                 <Label>
                   {snapshot.offer.programType === "POINTS"
                     ? isAr
-                      ? "النقاط المطلوبة للمكافأة"
-                      : "Required Points"
+                      ? "كام نقطة عشان الهدية؟"
+                      : "Points for Reward"
                     : isAr
-                      ? "الزيارات المطلوبة"
-                      : "Required Visits"}
+                      ? "بعد كام زيارة؟"
+                      : "Visits for Reward"}
                 </Label>
                 <Input
                   type="number"

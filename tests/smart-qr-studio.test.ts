@@ -168,11 +168,11 @@ describe("Recall Smart QR Studio — Engine, Copy, Contrast & Decoding Reliabili
     expect(formatLocalizedRewardText("free_service", "en")).toBe("a free service");
     expect(formatLocalizedRewardText("bogo", "ar")).toBe("اشترِ واحد واحصل على الثاني مجاناً");
 
-    expect(formatLocalizedProgramStatus("PUBLISHED", "ar")).toBe("منشور");
+    expect(formatLocalizedProgramStatus("PUBLISHED", "ar")).toBe("شغّال");
     expect(formatLocalizedSubscriptionStatus("ACTIVE", "ar")).toBe("نشط");
-    expect(formatLocalizedRewardStatus("AVAILABLE", "ar")).toBe("جاهزة للاستبدال");
+    expect(formatLocalizedRewardStatus("AVAILABLE", "ar")).toBe("جاهزة");
     expect(formatLocalizedCustomerStatus("ACTIVE", "ar")).toBe("نشط");
-    expect(formatLocalizedLedgerEntryType("REWARD_REDEEMED", "ar")).toBe("استبدال مكافأة");
+    expect(formatLocalizedLedgerEntryType("REWARD_REDEEMED", "ar")).toBe("هدية اتاخدت");
 
     const copy = buildSmartQrCopy(
       { programType: "VISITS", requiredVisits: 4, rewardTitle: "discount %15" },

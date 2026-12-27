@@ -35,99 +35,99 @@ export const MILESTONE_DEFINITIONS: MilestoneDefinition[] = [
     phase: "DRAFT_FREE",
     requiresPaidSubscription: false,
     labelEn: "Account Created",
-    labelAr: "إنشاء الحساب",
-    helpEn: "Your Recall merchant account is registered.",
-    helpAr: "تم تسجيل حساب التاجر الخاص بك على ريكول.",
+    labelAr: "عملت حسابك",
+    helpEn: "Your RECALL merchant account is ready.",
+    helpAr: "حسابك على RECALL جاهز.",
   },
   {
     key: "BUSINESS_PROFILE_COMPLETED",
     step: 2,
     phase: "DRAFT_FREE",
     requiresPaidSubscription: false,
-    labelEn: "Business Profile Completed",
-    labelAr: "استكمال ملف النشاط",
+    labelEn: "Business Details Added",
+    labelAr: "بيانات محلك جاهزة",
     helpEn: "Add your business name, category, and phone or logo.",
-    helpAr: "أضف اسم نشاطك وتصنيفه ورقم الهاتف أو الشعار.",
+    helpAr: "اكتب اسم محلك ونوع شغلك ورقمك أو اللوجو.",
   },
   {
     key: "PROGRAM_DRAFT_SAVED",
     step: 3,
     phase: "DRAFT_FREE",
     requiresPaidSubscription: false,
-    labelEn: "Loyalty Card Draft Saved",
-    labelAr: "حفظ مسودة البطاقة",
-    helpEn: "Create your branded loyalty card draft from a template.",
-    helpAr: "أنشئ مسودة بطاقة الولاء بهوية نشاطك من القوالب.",
+    labelEn: "Rewards Card Created",
+    labelAr: "صمّمت كارت المكافآت",
+    helpEn: "Create your branded rewards card from a ready template.",
+    helpAr: "اختار شكل كارت المكافآت باسم محلك.",
   },
   {
     key: "REWARD_CONFIGURED",
     step: 4,
     phase: "DRAFT_FREE",
     requiresPaidSubscription: false,
-    labelEn: "Reward Configured",
-    labelAr: "ضبط المكافأة",
-    helpEn: "Set the required visits and reward title for customers.",
-    helpAr: "حدد عدد الزيارات المطلوبة وعنوان المكافأة للعملاء.",
+    labelEn: "Reward Set",
+    labelAr: "حدّدت الهدية",
+    helpEn: "Choose how many visits earn the reward and what the gift is.",
+    helpAr: "حدّد بعد كام زيارة الزبون ياخد هديته وإيه هي الهدية.",
   },
   {
     key: "CARD_PREVIEW_COMPLETED",
     step: 5,
     phase: "DRAFT_FREE",
     requiresPaidSubscription: false,
-    labelEn: "Card Preview Completed",
-    labelAr: "معاينة البطاقة",
-    helpEn: "Preview your card in the Card Studio before going live.",
-    helpAr: "عاين شكل البطاقة في الاستوديو قبل الإطلاق.",
+    labelEn: "Card Previewed",
+    labelAr: "شفت شكل الكارت",
+    helpEn: "Preview how customers will see their card before going live.",
+    helpAr: "شوف الكارت زي ما هيظهر على موبايل زبونك قبل ما تشغّله.",
   },
   {
     key: "SUBSCRIPTION_ACTIVATED",
     step: 6,
     phase: "ACTIVATION_LIVE",
     requiresPaidSubscription: true,
-    labelEn: "Subscription Activated",
-    labelAr: "تفعيل الاشتراك",
-    helpEn: "Verify InstaPay payment (300 EGP/mo) via Super Admin.",
-    helpAr: "تأكيد تحويل إنستاباي (٣٠٠ ج.م/شهر) وتفعيل الاشتراك.",
+    labelEn: "Subscription Active",
+    labelAr: "شغّلت اشتراكك",
+    helpEn: "Confirm your InstaPay transfer (300 EGP/mo) to go live.",
+    helpAr: "أكّد تحويل InstaPay (٣٠٠ جنيه/شهر) عشان تشغّل البرنامج.",
   },
   {
     key: "PROGRAM_PUBLISHED",
     step: 7,
     phase: "ACTIVATION_LIVE",
     requiresPaidSubscription: true,
-    labelEn: "Program Published",
-    labelAr: "نشر البرنامج",
-    helpEn: "Publish your loyalty program to activate customer sign-ups.",
-    helpAr: "انشر برنامج الولاء لتفعيل تسجيل العملاء.",
+    labelEn: "Program Live",
+    labelAr: "شغّلت البرنامج",
+    helpEn: "Turn your rewards program on so customers can join.",
+    helpAr: "شغّل برنامج المكافآت عشان زباينك يقدروا يشتركوا.",
   },
   {
     key: "ENROLLMENT_QR_GENERATED",
     step: 8,
     phase: "ACTIVATION_LIVE",
     requiresPaidSubscription: true,
-    labelEn: "Enrollment QR Generated",
-    labelAr: "تجهيز رمز QR التسجيل",
+    labelEn: "Join QR Ready",
+    labelAr: "كود الاشتراك جاهز",
     helpEn: "Download or print your counter QR code for customers.",
-    helpAr: "نزّل أو اطبع رمز QR التسجيل لوضعه على الكاشير.",
+    helpAr: "نزّل أو اطبع كود الاشتراك وحطه على الكاشير.",
   },
   {
     key: "FIRST_CUSTOMER_REGISTERED",
     step: 9,
     phase: "FIRST_VALUE",
     requiresPaidSubscription: true,
-    labelEn: "First Real Customer Registered",
-    labelAr: "تسجيل أول عميل حقيقي",
-    helpEn: "Target: within 24 hours of publishing your program.",
-    helpAr: "الهدف: خلال ٢٤ ساعة من نشر البرنامج.",
+    labelEn: "First Customer Joined",
+    labelAr: "أول زبون اشترك",
+    helpEn: "Share your QR code at checkout to get your first member.",
+    helpAr: "شارك الكود مع زباينك عشان يشترك أول زبون.",
   },
   {
     key: "FIRST_VALID_VISIT_RECORDED",
     step: 10,
     phase: "FIRST_VALUE",
     requiresPaidSubscription: true,
-    labelEn: "First Valid Visit Recorded",
-    labelAr: "تسجيل أول زيارة مؤكدة",
-    helpEn: "Scan a customer's personal QR at checkout to award stamps.",
-    helpAr: "امسح رمز QR الخاص بالعميل عند الدفع لتسجيل أول ختم.",
+    labelEn: "First Visit Recorded",
+    labelAr: "أول زيارة اتحسبت",
+    helpEn: "Scan a customer's QR code at checkout to count their visit.",
+    helpAr: "امسح كود الزبون عند الدفع عشان تتحسب أول زيارة.",
   },
   {
     key: "FIRST_RETURNING_CUSTOMER_RECORDED",
@@ -135,19 +135,19 @@ export const MILESTONE_DEFINITIONS: MilestoneDefinition[] = [
     phase: "FIRST_VALUE",
     requiresPaidSubscription: true,
     labelEn: "First Returning Customer",
-    labelAr: "عودة أول عميل (زيارة ثانية)",
-    helpEn: "A customer comes back for their 2nd confirmed visit.",
-    helpAr: "عودة أحد العملاء لتسجيل زيارته الثانية المؤكدة.",
+    labelAr: "أول زبون رجعلك تاني",
+    helpEn: "A customer comes back for their 2nd visit.",
+    helpAr: "أول زبون يرجعلك ويعمل زيارته التانية.",
   },
   {
     key: "FIRST_REWARD_REDEEMED",
     step: 12,
     phase: "FIRST_VALUE",
     requiresPaidSubscription: true,
-    labelEn: "First Reward Redeemed",
-    labelAr: "استبدال أول مكافأة",
-    helpEn: "Complete the full loyalty loop by redeeming a customer's reward.",
-    helpAr: "إتمام دورة الولاء الأولى باستبدال مكافأة عميل.",
+    labelEn: "First Reward Claimed",
+    labelAr: "أول هدية اتاخدت",
+    helpEn: "Hand a customer their first earned reward.",
+    helpAr: "أول زبون يكمل زياراته وياخد هديته.",
   },
 ];
 
@@ -192,63 +192,61 @@ export function computeActivationSummary(input: {
 
   let nextActionHref = "/merchant/onboarding";
   let nextActionLabelEn = "Continue Setup";
-  let nextActionLabelAr = "متابعة الإعداد";
+  let nextActionLabelAr = "كمّل الإعداد";
 
   if (nextMilestone) {
     switch (nextMilestone.key) {
       case "BUSINESS_PROFILE_COMPLETED":
         nextActionHref = "/merchant/settings";
-        nextActionLabelEn = "Complete Business Profile";
-        nextActionLabelAr = "استكمال بيانات النشاط";
+        nextActionLabelEn = "Add Business Details";
+        nextActionLabelAr = "كمّل بيانات محلك";
         break;
       case "PROGRAM_DRAFT_SAVED":
         nextActionHref = "/merchant/cards/new";
-        nextActionLabelEn = "Create Loyalty Card Draft";
-        nextActionLabelAr = "إنشاء مسودة البطاقة";
+        nextActionLabelEn = "Create Your Program";
+        nextActionLabelAr = "اعمل برنامجك";
         break;
       case "REWARD_CONFIGURED":
       case "CARD_PREVIEW_COMPLETED":
         nextActionHref = input.firstProgramId
           ? `/merchant/cards/${input.firstProgramId}/editor`
           : "/merchant/cards/new";
-        nextActionLabelEn = "Customize & Preview Card";
-        nextActionLabelAr = "تخصيص ومعاينة البطاقة";
+        nextActionLabelEn = "Customize Your Card";
+        nextActionLabelAr = "ظبّط كارتك";
         break;
       case "SUBSCRIPTION_ACTIVATED":
         nextActionHref = "/merchant/subscription";
-        nextActionLabelEn = "Activate Subscription (300 EGP/mo)";
-        nextActionLabelAr = "تفعيل الاشتراك (٣٠٠ ج.م/شهر)";
+        nextActionLabelEn = "Activate Plan (300 EGP/mo)";
+        nextActionLabelAr = "فعّل الاشتراك (٣٠٠ جنيه/شهر)";
         break;
       case "PROGRAM_PUBLISHED":
       case "ENROLLMENT_QR_GENERATED":
         nextActionHref = input.firstProgramId
           ? `/merchant/cards/${input.firstProgramId}/editor`
           : "/merchant/cards";
-        nextActionLabelEn = input.operational ? "Publish & Get QR Code" : "Activate to Publish";
-        nextActionLabelAr = input.operational ? "نشر البطاقة وتحميل QR" : "فعّل الاشتراك للنشر";
+        nextActionLabelEn = input.operational ? "Activate & Get QR" : "Activate Plan First";
+        nextActionLabelAr = input.operational ? "شغّل البرنامج وخد الكود" : "فعّل الاشتراك الأول";
         if (!input.operational) nextActionHref = "/merchant/subscription";
         break;
       case "FIRST_CUSTOMER_REGISTERED":
-        nextActionHref = input.firstProgramId
-          ? `/merchant/cards/${input.firstProgramId}/editor`
-          : "/merchant/cards";
-        nextActionLabelEn = "Share Counter QR Code";
-        nextActionLabelAr = "مشاركة رمز QR التسجيل";
+        nextActionHref = "/merchant/qr-studio";
+        nextActionLabelEn = "Show Join QR Code";
+        nextActionLabelAr = "اعرض كود الاشتراك";
         break;
       case "FIRST_VALID_VISIT_RECORDED":
       case "FIRST_RETURNING_CUSTOMER_RECORDED":
       case "FIRST_REWARD_REDEEMED":
         nextActionHref = "/merchant/scanner";
-        nextActionLabelEn = "Open Staff Scanner";
-        nextActionLabelAr = "فتح ماسح الكاشير";
+        nextActionLabelEn = "Scan Customer Code";
+        nextActionLabelAr = "امسح كود زبون";
         break;
       default:
         break;
     }
   } else {
     nextActionHref = "/merchant/scanner";
-    nextActionLabelEn = "Open Staff Scanner";
-    nextActionLabelAr = "فتح ماسح الكاشير";
+    nextActionLabelEn = "Scan Customer Code";
+    nextActionLabelAr = "امسح كود زبون";
   }
 
   return {

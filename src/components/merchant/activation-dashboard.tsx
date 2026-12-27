@@ -3,6 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import {
+  ArrowLeft,
   ArrowRight,
   CheckCircle2,
   ChevronDown,
@@ -18,6 +19,7 @@ import {
 import type { AppLocale } from "@/config/brand";
 import {
   MILESTONE_DEFINITIONS,
+  type ActivationMilestoneKey,
   type ActivationSummary,
 } from "@/lib/activation/milestones";
 import type { BusinessActivationGuidance } from "@/lib/loyalty/activation-guidance";
@@ -33,6 +35,57 @@ interface ActivationDashboardProps {
   guidance: BusinessActivationGuidance;
 }
 
+const CORE_SETUP_STEPS: Array<{
+  key: ActivationMilestoneKey;
+  labelAr: string;
+  labelEn: string;
+}> = [
+  {
+    key: "SUBSCRIPTION_ACTIVATED",
+    labelAr: "فعّل اشتراكك",
+    labelEn: "Activate subscription",
+  },
+  {
+    key: "PROGRAM_PUBLISHED",
+    labelAr: "شغّل البرنامج",
+    labelEn: "Activate program",
+  },
+  {
+    key: "ENROLLMENT_QR_GENERATED",
+    labelAr: "خد كود الاشتراك",
+    labelEn: "Get join QR code",
+  },
+  {
+    key: "FIRST_CUSTOMER_REGISTERED",
+    labelAr: "أول زبون يشترك",
+    labelEn: "Enroll first customer",
+  },
+  {
+    key: "FIRST_VALID_VISIT_RECORDED",
+    labelAr: "احسب أول زيارة",
+    labelEn: "Record first visit",
+  },
+];
+
+function formatCoreRemainingMessage(remainingCore: number, isAr: boolean): string {
+  if (remainingCore <= 0) {
+    return isAr ? "برنامجك شغال وجاهز يستقبل عملاء" : "Ready for live customer visits";
+  }
+  if (remainingCore === 1) {
+    return isAr
+      ? "باقي خطوة واحدة على استقبال عملاء محلك."
+      : "1 step left to start welcoming customers.";
+  }
+  if (remainingCore === 2) {
+    return isAr
+      ? "خطوتين وهنبدأ نسجل عملاء محلك."
+      : "2 steps left until you enroll customers.";
+  }
+  return isAr
+    ? `باقي ${remainingCore} خطوات على تشغيل برنامج محلك.`
+    : `${remainingCore} steps left to launch your loyalty program.`;
+}
+
 export function ActivationDashboard({
   locale,
   businessName,
@@ -42,8 +95,15 @@ export function ActivationDashboard({
   guidance,
 }: ActivationDashboardProps) {
   const isAr = locale === "ar";
+  const ActionArrow = isAr ? ArrowLeft : ArrowRight;
   const [expanded, setExpanded] = React.useState(!summary.isFullyActivated);
-  const [showInstructions, setShowInstructions] = React.useState(false);
+  const [showAllDetails, setShowAllDetails] = React.useState(false);
+
+  const completedCoreCount = CORE_SETUP_STEPS.filter((s) =>
+    Boolean(summary.achievedMap[s.key]),
+  ).length;
+  const remainingCore = CORE_SETUP_STEPS.length - completedCoreCount;
+  const corePercent = Math.round((completedCoreCount / CORE_SETUP_STEPS.length) * 100);
 
   // Progressive replacement: once first valid visit is recorded, collapse into a sleek operational bar
   if (summary.isFullyActivated && !expanded) {
@@ -61,17 +121,17 @@ export function ActivationDashboard({
                   : `${businessName} is Live & Recording Visits`}
               </p>
               <Badge variant="success">
-                {summary.completedCount}/{summary.totalCount}
+                {completedCoreCount}/{CORE_SETUP_STEPS.length}
               </Badge>
             </div>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-[#526575]">
               {summary.nextMilestone
                 ? isAr
                   ? `الهدف التالي: ${summary.nextMilestone.labelAr}`
                   : `Next milestone: ${summary.nextMilestone.labelEn}`
                 : isAr
-                  ? "اكتملت جميع معالم التفعيل الأولى!"
-                  : "All 12 first-value milestones achieved!"}
+                  ? "اكتملت جميع خطوات التشغيل الأولى!"
+                  : "All setup milestones achieved!"}
             </p>
           </div>
         </div>
@@ -80,15 +140,11 @@ export function ActivationDashboard({
           <Button asChild size="sm" variant="primary">
             <Link href="/merchant/scanner">
               <ScanLine className="h-4 w-4" />
-              <span>{isAr ? "فتح ماسح الكاشير" : "Open Scanner"}</span>
+              <span>{isAr ? "امسح كود زبون" : "Scan Customer Code"}</span>
             </Link>
           </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => setExpanded(true)}
-          >
-            <span>{isAr ? "عرض المعالم" : "View Milestones"}</span>
+          <Button size="sm" variant="outline" onClick={() => setExpanded(true)}>
+            <span>{isAr ? "خطوات الإعداد" : "Setup Steps"}</span>
             <ChevronDown className="h-4 w-4" />
           </Button>
         </div>
@@ -101,7 +157,7 @@ export function ActivationDashboard({
       ? summary.nextMilestone.labelAr
       : summary.nextMilestone.labelEn
     : isAr
-      ? "تم إكمال الإعداد"
+      ? "كل حاجة جاهزة"
       : "Setup Complete";
 
   const nextHelp = summary.nextMilestone
@@ -112,13 +168,13 @@ export function ActivationDashboard({
 
   return (
     <div className="space-y-4">
-      <Card className="overflow-hidden border-[#123E5C]/20 bg-gradient-to-br from-[#123E5C] via-[#142431] to-[#123E5C] text-white p-6">
+      <Card className="overflow-hidden border-[#6555DC]/20 bg-[#171D2B] text-white p-5 sm:p-6">
         <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
           <div className="space-y-2 max-w-2xl">
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E4AD45]/20 border border-[#E4AD45]/40 px-2.5 py-0.5 text-[11px] font-semibold text-[#E4AD45]">
                 <Sparkles className="h-3 w-3" />
-                {isAr ? "محرك التفعيل والقيمة الأولى" : "First-Value Activation"}
+                {formatCoreRemainingMessage(remainingCore, isAr)}
               </span>
               <span className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] font-medium text-slate-200">
                 <Store className="h-3 w-3" />
@@ -132,54 +188,34 @@ export function ActivationDashboard({
                       ? "بانتظار مراجعة الدفع"
                       : "Payment Under Review"
                     : isAr
-                      ? "وضع المسودة المجانية"
-                      : "Free Draft Mode"}
+                      ? "بانتظار التفعيل"
+                      : "Pending Activation"}
                 </span>
               )}
             </div>
 
             <h2 className="text-xl font-bold tracking-tight">
               {isAr
-                ? `أهلاً بك يا ${businessName} — لنصل لأول عميل عائد`
-                : `Welcome, ${businessName} — Let’s reach your first repeat visit`}
+                ? `الخطوة التالية: ${nextTitle}`
+                : `Next step: ${nextTitle}`}
             </h2>
-            <p className="text-xs text-slate-200 leading-relaxed">
-              {isAr
-                ? `الإجراء الموصى به الآن: ${nextTitle}. ${nextHelp}`
-                : `Next recommended action: ${nextTitle}. ${nextHelp}`}
-            </p>
+            <p className="text-xs text-slate-200 leading-relaxed">{nextHelp}</p>
           </div>
 
           <div className="flex flex-col sm:flex-row lg:flex-col items-stretch sm:items-center lg:items-end gap-3 shrink-0">
-            <div className="text-start lg:text-end">
-              <p className="text-xs text-slate-300">
-                {isAr
-                  ? `أنجزت ${summary.completedCount} من ${summary.totalCount} معلم (${summary.percentComplete}%)`
-                  : `${summary.completedCount} of ${summary.totalCount} milestones (${summary.percentComplete}%)`}
-              </p>
-              <p className="text-[11px] text-[#E4AD45] font-medium">
-                {summary.remainingSetupSteps > 0
-                  ? isAr
-                    ? `متبقي ${summary.remainingSetupSteps} خطوات للإطلاق`
-                    : `${summary.remainingSetupSteps} setup step(s) left to launch`
-                  : isAr
-                    ? "جاهز لاستقبال العملاء والزيارات"
-                    : "Ready for live customer visits"}
-              </p>
-            </div>
+            <p className="text-xs font-semibold text-[#E4AD45] tabular-nums">
+              {isAr
+                ? `${completedCoreCount} من ${CORE_SETUP_STEPS.length} خطوات مكتملة`
+                : `${completedCoreCount} of ${CORE_SETUP_STEPS.length} steps complete`}
+            </p>
 
             <div className="flex items-center gap-2">
-              <Button
-                asChild
-                variant="gold"
-                size="sm"
-                className="font-bold"
-              >
+              <Button asChild variant="gold" size="lg" className="font-bold">
                 <Link href={summary.nextActionHref}>
                   <span>
                     {isAr ? summary.nextActionLabelAr : summary.nextActionLabelEn}
                   </span>
-                  <ArrowRight className="h-4 w-4" />
+                  <ActionArrow className="h-4 w-4" />
                 </Link>
               </Button>
 
@@ -197,139 +233,138 @@ export function ActivationDashboard({
           </div>
         </div>
 
-        {/* Progress Bar */}
-        <div className="mt-5 h-2 w-full overflow-hidden rounded-full bg-white/15">
-          <div
-            className="h-full rounded-full bg-[#E4AD45] transition-all duration-500"
-            style={{ width: `${Math.max(6, summary.percentComplete)}%` }}
-          />
-        </div>
-      </Card>
-
-      {/* 12 Backend-Verified Milestones + Category Guidance */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <Card className="p-5 lg:col-span-2 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 className="text-sm font-bold text-[#142431]">
-                {isAr ? "مسار التفعيل (محسوب تلقائياً من البيانات)" : "Activation Milestones (Backend-Verified)"}
-              </h3>
-              <p className="text-xs text-slate-500">
-                {isAr
-                  ? "تُحدَّث المعالم تلقائياً عند إتمام كل خطوة حقيقية في النظام."
-                  : "Milestones unlock automatically from real system records—no manual checkboxes."}
-              </p>
-            </div>
-            <Badge variant="neutral">
-              {summary.completedCount}/{summary.totalCount}
-            </Badge>
+        {/* Compact 5-step operational setup checklist */}
+        <div className="mt-5 space-y-3">
+          <div className="h-2 w-full overflow-hidden rounded-full bg-white/15">
+            <div
+              className="h-full rounded-full bg-[#E4AD45] transition-all duration-300"
+              style={{ width: `${Math.max(8, corePercent)}%` }}
+            />
           </div>
 
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            {MILESTONE_DEFINITIONS.map((m) => {
-              const achieved = Boolean(summary.achievedMap[m.key]);
-              const lockedByPlan = m.requiresPaidSubscription && !operational && !achieved;
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-5">
+            {CORE_SETUP_STEPS.map((step, idx) => {
+              const done = Boolean(summary.achievedMap[step.key]);
               return (
                 <div
-                  key={m.key}
-                  className={`flex items-start gap-2.5 rounded-xl border p-2.5 text-xs ${
-                    achieved
-                      ? "border-[#16805D]/30 bg-[#16805D]/5"
-                      : lockedByPlan
-                        ? "border-amber-200/80 bg-amber-50/40"
-                        : "border-slate-200 bg-slate-50/60"
+                  key={step.key}
+                  className={`flex items-center gap-2 rounded-xl px-3 py-2 text-xs ${
+                    done
+                      ? "bg-[#16805D]/25 text-white border border-emerald-400/30"
+                      : "bg-white/8 text-slate-200 border border-white/10"
                   }`}
                 >
-                  {achieved ? (
-                    <CheckCircle2 className="h-4 w-4 shrink-0 text-[#16805D] mt-0.5" />
-                  ) : lockedByPlan ? (
-                    <Lock className="h-4 w-4 shrink-0 text-[#B7791F] mt-0.5" />
+                  {done ? (
+                    <CheckCircle2 className="h-4 w-4 shrink-0 text-[#E4AD45]" />
                   ) : (
-                    <Circle className="h-4 w-4 shrink-0 text-slate-400 mt-0.5" />
+                    <Circle className="h-4 w-4 shrink-0 text-slate-300/70" />
                   )}
-                  <div className="min-w-0">
-                    <p className="font-semibold text-[#142431]">
-                      {m.step}. {isAr ? m.labelAr : m.labelEn}
-                    </p>
-                    <p className="text-[11px] text-slate-500 truncate">
-                      {lockedByPlan
-                        ? isAr
-                          ? "يتطلب تفعيل الاشتراك (٣٠٠ ج.م/شهر)"
-                          : "Requires active subscription (300 EGP/mo)"
-                        : isAr
-                          ? m.helpAr
-                          : m.helpEn}
-                    </p>
-                  </div>
+                  <span className="truncate font-medium">
+                    {idx + 1}. {isAr ? step.labelAr : step.labelEn}
+                  </span>
                 </div>
               );
             })}
           </div>
-        </Card>
+        </div>
+      </Card>
 
-        {/* Contextual Business Guidance & Counter Instructions */}
-        <Card className="p-5 space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-bold text-[#142431]">
-              {isAr ? "توصيات نشاطك" : "Recommended for Your Business"}
-            </h3>
-            <Badge variant="gold">
-              {isAr ? `${guidance.recommendedStamps} زيارات` : `${guidance.recommendedStamps} Visits`}
-            </Badge>
-          </div>
+      {/* Collapsible Full Milestones & Cashier Guide (secondary so dashboard stays calm) */}
+      <Card className="p-4 bg-white">
+        <button
+          type="button"
+          onClick={() => setShowAllDetails((v) => !v)}
+          className="flex w-full items-center justify-between text-xs font-bold text-[#142431] cursor-pointer"
+        >
+          <span className="flex items-center gap-2">
+            <MessageSquare className="h-4 w-4 text-[#123E5C]" />
+            <span>
+              {isAr
+                ? `عرض كل تفاصيل التفعيل وتعليمات الكاشير (${summary.completedCount}/${summary.totalCount})`
+                : `View full milestones & cashier counter guide (${summary.completedCount}/${summary.totalCount})`}
+            </span>
+          </span>
+          {showAllDetails ? (
+            <ChevronUp className="h-4 w-4 text-[#526575]" />
+          ) : (
+            <ChevronDown className="h-4 w-4 text-[#526575]" />
+          )}
+        </button>
 
-          <div className="space-y-2.5 text-xs text-slate-600">
-            <div className="rounded-xl bg-slate-50 p-3 border border-slate-100">
-              <p className="font-semibold text-[#142431]">
-                {isAr ? "المكافأة المقترحة" : "Suggested Reward"}
-              </p>
-              <p className="mt-0.5">
-                {isAr ? guidance.rewardExampleAr : guidance.rewardExampleEn}
-              </p>
-              <p className="mt-1 text-[11px] text-slate-500">
-                {isAr
-                  ? `متوسط دورة عودة العميل: ~${guidance.expectedVisitCycleDays} يوم`
-                  : `Expected repeat visit cycle: ~${guidance.expectedVisitCycleDays} days`}
-              </p>
+        {showAllDetails && (
+          <div className="mt-4 grid grid-cols-1 gap-4 border-t border-[#E2E8F0] pt-4 lg:grid-cols-3">
+            <div className="lg:col-span-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {MILESTONE_DEFINITIONS.map((m) => {
+                const achieved = Boolean(summary.achievedMap[m.key]);
+                const lockedByPlan = m.requiresPaidSubscription && !operational && !achieved;
+                return (
+                  <div
+                    key={m.key}
+                    className={`flex items-start gap-2.5 rounded-xl border p-2.5 text-xs ${
+                      achieved
+                        ? "border-[#16805D]/30 bg-[#16805D]/5"
+                        : lockedByPlan
+                          ? "border-amber-200/80 bg-amber-50/40"
+                          : "border-slate-200 bg-slate-50/60"
+                    }`}
+                  >
+                    {achieved ? (
+                      <CheckCircle2 className="h-4 w-4 shrink-0 text-[#16805D] mt-0.5" />
+                    ) : lockedByPlan ? (
+                      <Lock className="h-4 w-4 shrink-0 text-[#B7791F] mt-0.5" />
+                    ) : (
+                      <Circle className="h-4 w-4 shrink-0 text-[#526575] mt-0.5" />
+                    )}
+                    <div className="min-w-0">
+                      <p className="font-semibold text-[#142431]">
+                        {m.step}. {isAr ? m.labelAr : m.labelEn}
+                      </p>
+                      <p className="text-[11px] text-[#526575] truncate">
+                        {lockedByPlan
+                          ? isAr
+                            ? "يتطلب تفعيل الاشتراك (٣٠٠ ج.م/شهر)"
+                            : "Requires active subscription (300 EGP/mo)"
+                          : isAr
+                            ? m.helpAr
+                            : m.helpEn}
+                      </p>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
 
-            <button
-              type="button"
-              onClick={() => setShowInstructions((v) => !v)}
-              className="w-full flex items-center justify-between rounded-xl border border-[#123E5C]/20 bg-[#123E5C]/5 px-3 py-2 text-xs font-semibold text-[#123E5C] hover:bg-[#123E5C]/10 transition-colors"
-            >
-              <span className="flex items-center gap-1.5">
-                <MessageSquare className="h-3.5 w-3.5" />
-                {isAr ? "تعليمات الكاشير وتسجيل العملاء" : "Cashier & Customer Counter Guide"}
-              </span>
-              {showInstructions ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-            </button>
-
-            {showInstructions && (
-              <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-3 text-[11px] leading-relaxed">
-                <div>
-                  <p className="font-bold text-[#142431] flex items-center gap-1">
-                    <QrCode className="h-3 w-3 text-[#123E5C]" />
-                    {isAr ? "وضع رمز التسجيل:" : "Customer Registration:"}
-                  </p>
-                  <p className="text-slate-600 mt-0.5">
-                    {isAr ? guidance.customerEnrollTipAr : guidance.customerEnrollTipEn}
-                  </p>
-                </div>
-                <div className="border-t border-slate-100 pt-2">
-                  <p className="font-bold text-[#142431] flex items-center gap-1">
-                    <ScanLine className="h-3 w-3 text-[#16805D]" />
-                    {isAr ? "عبارة الكاشير:" : "Cashier Script:"}
-                  </p>
-                  <p className="text-slate-600 mt-0.5">
-                    {isAr ? guidance.cashierScriptAr : guidance.cashierScriptEn}
-                  </p>
-                </div>
+            <div className="space-y-3 rounded-xl border border-[#E2E8F0] bg-[#F8F9FB] p-3.5 text-xs">
+              <div className="flex items-center justify-between">
+                <p className="font-bold text-[#142431]">
+                  {isAr ? "توصيات نشاطك" : "Recommended Setup"}
+                </p>
+                <Badge variant="gold">
+                  {isAr ? `${guidance.recommendedStamps} زيارات` : `${guidance.recommendedStamps} Visits`}
+                </Badge>
               </div>
-            )}
+              <div>
+                <p className="font-semibold text-[#142431] flex items-center gap-1">
+                  <QrCode className="h-3.5 w-3.5 text-[#123E5C]" />
+                  {isAr ? "تسجيل العملاء:" : "Customer Enrollment:"}
+                </p>
+                <p className="text-[#526575] mt-0.5 leading-relaxed">
+                  {isAr ? guidance.customerEnrollTipAr : guidance.customerEnrollTipEn}
+                </p>
+              </div>
+              <div className="border-t border-[#E2E8F0] pt-2">
+                <p className="font-semibold text-[#142431] flex items-center gap-1">
+                  <ScanLine className="h-3.5 w-3.5 text-[#16805D]" />
+                  {isAr ? "عبارة الكاشير:" : "Cashier Script:"}
+                </p>
+                <p className="text-[#526575] mt-0.5 leading-relaxed">
+                  {isAr ? guidance.cashierScriptAr : guidance.cashierScriptEn}
+                </p>
+              </div>
+            </div>
           </div>
-        </Card>
-      </div>
+        )}
+      </Card>
     </div>
   );
 }

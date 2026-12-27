@@ -118,17 +118,17 @@ export default async function MerchantAnalyticsPage({
     <div className="space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-[#142431]">
-            {isAr ? "تحليلات الاحتفاظ وقيمة البرنامج" : "Retention Analytics & Value Dashboard"}
+          <h1 className="text-2xl font-bold tracking-tight text-[#171D2B]">
+            {isAr ? "النتائج" : "Results"}
           </h1>
-          <p className="text-sm text-slate-500">
+          <p className="text-sm text-[#5C6378]">
             {isAr
-              ? "مؤشرات حقيقية مبنية على الزيارات المؤكدة والمكافآت، بدون أرقام تقديرية مخفية."
-              : "Measured repeat-visit activity, mature cohort conversion, Action Center, and Monthly Value Report."}
+              ? "اعرف زباينك بيرجعوا تاني ولا لأ بالأرقام الحقيقية من زيارات محلك."
+              : "See whether your customers are coming back using real visit and reward numbers."}
           </p>
         </div>
 
-        <div className="flex items-center rounded-xl border border-zinc-200 bg-white p-1 text-xs self-start">
+        <div className="flex items-center rounded-xl border border-[#E5E7EF] bg-white p-1 text-xs self-start">
           {(["7d", "30d", "90d", "all"] as RetentionRangeKey[]).map((key) => (
             <Link
               key={key}
@@ -136,8 +136,8 @@ export default async function MerchantAnalyticsPage({
               prefetch={false}
               className={`rounded-lg px-3 py-1.5 font-medium transition-colors ${
                 range === key
-                  ? "bg-[#123E5C] text-white"
-                  : "text-slate-600 hover:bg-zinc-100"
+                  ? "bg-[#6555DC] text-white"
+                  : "text-[#5C6378] hover:bg-[#F7F7FA]"
               }`}
             >
               {key === "all" ? (isAr ? "الكل" : "All") : key}

@@ -20,41 +20,41 @@ export function LockedFeatureCard({
 
   const title = isAr
     ? isExpiredOrSuspended
-      ? "اشتراكك انتهى"
-      : "فعّل اشتراكك وابدأ استقبال عملائك"
+      ? "اشتراكك واقف دلوقتي"
+      : "فعّل برنامج المكافآت لزباينك"
     : isExpiredOrSuspended
-      ? "Subscription Expired or Suspended"
-      : "Activate Your Subscription to Unlock Live Operations";
+      ? "Your Subscription Is Paused"
+      : "Activate Your Rewards Program";
 
   const description = isAr
     ? isExpiredOrSuspended
-      ? "اشتراكك انتهى. بيانات عملائك وبطاقاتهم محفوظة، وجدد اشتراكك علشان تكمل استخدام النظام."
-      : "بطاقة الولاء الخاصة بمحلك جاهزة. فعّل اشتراكك مقابل 300 جنيه شهريًا علشان تبدأ تسجيل العملاء والزيارات والمكافآت."
+      ? "كل زباينك وكروتهم محفوظين — جدّد اشتراكك عشان ترجع تحسب الزيارات وتسلم الهدايا فوراً."
+      : "برنامجك جاهز! فعّل اشتراكك بـ 300 جنيه شهرياً عشان تبدأ تستقبل زباينك وتحسب زياراتهم."
     : isExpiredOrSuspended
-      ? "Your subscription has expired. All existing customer cards and balances are preserved. Renew to resume scanning and enrollments."
-      : "Your loyalty card draft is ready. Activate your Starter subscription (300 EGP/month) to publish your program and start scanning customers.";
+      ? "All customer cards and balances are preserved. Renew your plan to resume scanning and enrollments."
+      : "Your program is ready! Activate Starter (300 EGP/month) to go live and start scanning customer codes.";
 
   const ctaLabel = isAr
     ? isExpiredOrSuspended
-      ? "جدد اشتراكك"
-      : "فعّل اشتراكك الآن"
+      ? "جدّد اشتراكك"
+      : "فعّل اشتراكك دلوقتي"
     : isExpiredOrSuspended
       ? "Renew Subscription"
       : "Activate Subscription";
 
   return (
-    <Card className="p-8 text-center space-y-4 border-[#E2E8F0] bg-white">
-      <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#123E5C]/10 text-[#123E5C]">
+    <Card variant="highlight" className="p-8 text-center space-y-4 animate-recall-fade-up">
+      <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-[var(--radius-lg)] bg-white text-[var(--brand-primary)] shadow-[var(--shadow-card)]">
         <Lock className="h-6 w-6" />
       </div>
       {(featureNameAr || featureNameEn) && (
-        <p className="text-xs font-semibold text-[#B7791F]">
+        <p className="text-xs font-semibold text-[var(--warning)]">
           {isAr ? featureNameAr : featureNameEn}
         </p>
       )}
       <div className="space-y-2 max-w-lg mx-auto">
-        <h2 className="text-xl font-bold text-[#142431]">{title}</h2>
-        <p className="text-sm text-[#64748B] leading-relaxed">{description}</p>
+        <h2 className="text-xl font-bold text-[var(--foreground)]">{title}</h2>
+        <p className="text-sm text-[var(--muted-foreground)] leading-relaxed">{description}</p>
       </div>
       <div className="flex flex-wrap justify-center gap-3 pt-1">
         <Button asChild variant="primary">
@@ -62,7 +62,7 @@ export function LockedFeatureCard({
         </Button>
         <Button asChild variant="outline">
           <Link href="/merchant/cards">
-            {isAr ? "تصميم ومعاينة البطاقة" : "Design & Preview Card"}
+            {isAr ? "شوف كارت محلك" : "Preview Your Card"}
           </Link>
         </Button>
       </div>

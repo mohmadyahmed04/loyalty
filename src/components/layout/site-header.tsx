@@ -16,24 +16,24 @@ export function SiteHeader({
   const t = DICTIONARIES[locale];
 
   return (
-    <header className="sticky top-0 z-40 border-b border-[#E2E8F0] bg-white/95 backdrop-blur-md no-print">
+    <header className="sticky top-0 z-40 border-b border-[#E5E7EF] bg-white/95 backdrop-blur-md no-print">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-2 px-3 sm:px-6 lg:px-8 overflow-x-hidden">
         <div className="flex items-center gap-6 sm:gap-8 min-w-0">
-          <Link href="/" className="flex items-center min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#123E5C] rounded-lg">
+          <Link href="/" className="flex items-center min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6555DC] rounded-lg">
             <RecallLogo variant="horizontal" theme="light" size="md" />
           </Link>
 
-          <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-[#64748B]">
-            <Link href="/#designer" className="hover:text-[#123E5C] transition-colors">
-              {locale === "ar" ? "صمم بطاقتك" : "Card Designer"}
+          <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-[#5C6378]">
+            <Link href="/#designer" className="hover:text-[#6555DC] transition-colors">
+              {locale === "ar" ? "صمّم كارتك" : "Card Designer"}
             </Link>
-            <Link href="/demo" className="hover:text-[#123E5C] transition-colors">
-              {locale === "ar" ? "جرب النظام" : "Demo"}
+            <Link href="/demo" className="hover:text-[#6555DC] transition-colors">
+              {locale === "ar" ? "شوف إزاي بيشتغل" : "Demo"}
             </Link>
-            <Link href="/templates" className="hover:text-[#123E5C] transition-colors">
+            <Link href="/templates" className="hover:text-[#6555DC] transition-colors">
               {t.nav.templates}
             </Link>
-            <Link href="/pricing" className="hover:text-[#123E5C] transition-colors">
+            <Link href="/pricing" className="hover:text-[#6555DC] transition-colors">
               {t.nav.pricing}
             </Link>
           </nav>
@@ -70,7 +70,7 @@ export function SiteHeader({
                 <Link href="/login">{t.nav.login}</Link>
               </Button>
               <Button asChild variant="primary" size="sm" className="px-2.5 sm:px-3 text-xs sm:text-sm">
-                <Link href="/signup">{locale === "ar" ? "إنشاء حساب تاجر" : t.nav.getStarted}</Link>
+                <Link href="/signup">{locale === "ar" ? "اعمل برنامجك" : t.nav.getStarted}</Link>
               </Button>
             </>
           )}

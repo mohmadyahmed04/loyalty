@@ -55,7 +55,7 @@ export function MobileBottomNav({
       },
       {
         href: "/merchant/scanner",
-        label: isAr ? "السكانر" : "Scanner",
+        label: isAr ? "امسح الكود" : "Scan",
         icon: ScanLine,
         exact: true,
         isCenter: true,
@@ -89,13 +89,13 @@ export function MobileBottomNav({
                 >
                   <span
                     className={cn(
-                      "flex h-14 w-14 items-center justify-center rounded-full bg-[#123E5C] text-white shadow-md ring-4 ring-white transition-transform active:scale-95",
+                      "flex h-14 w-14 items-center justify-center rounded-full bg-[#6555DC] text-white shadow-md ring-4 ring-white transition-transform active:scale-95",
                       active && "ring-[#E4AD45]/40",
                     )}
                   >
                     <Icon className="h-6 w-6 text-white" />
                   </span>
-                  <span className="mt-1 text-[11px] font-bold text-[#123E5C]">{item.label}</span>
+                  <span className="mt-1 text-[11px] font-bold text-[#6555DC]">{item.label}</span>
                 </Link>
               );
             }
@@ -106,12 +106,12 @@ export function MobileBottomNav({
                 onClick={() => setPendingNav({ href: item.href.split("#")[0], fromPath: pathname })}
                 className={cn(
                   "flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-xl px-2 py-1 text-[11px] transition-all active:scale-95",
-                  active ? "font-bold text-[#123E5C]" : "font-medium text-[#8196A5]",
+                  active ? "font-bold text-[#6555DC]" : "font-medium text-[#5C6378]",
                 )}
               >
                 <Icon className="h-5 w-5" />
                 <span>{item.label}</span>
-                {active && <span className="h-1 w-4 rounded-full bg-[#123E5C]" />}
+                {active && <span className="h-1 w-4 rounded-full bg-[#6555DC]" />}
               </Link>
             );
           })}
@@ -133,21 +133,21 @@ export function MobileBottomNav({
     },
     {
       href: "/merchant/customers",
-      label: isAr ? "العملاء" : "Customers",
+      label: isAr ? "زباينك" : "Customers",
       icon: Users,
       exact: false,
       isCenter: false,
     },
     {
       href: "/merchant/scanner",
-      label: isAr ? "السكانر" : "Scanner",
+      label: isAr ? "امسح الكود" : "Scan",
       icon: ScanLine,
       exact: false,
       isCenter: true,
     },
     {
       href: "/merchant/analytics",
-      label: isAr ? "الأداء" : "Insights",
+      label: isAr ? "النتائج" : "Results",
       icon: BarChart3,
       exact: false,
       isCenter: false,
@@ -165,7 +165,7 @@ export function MobileBottomNav({
     <nav
       aria-label={isAr ? "التنقل الرئيسي" : "Merchant bottom navigation"}
       dir={isAr ? "rtl" : "ltr"}
-      className="lg:hidden fixed bottom-0 inset-x-0 z-40 border-t border-[#E2E8F0] bg-white/95 backdrop-blur-sm pb-[env(safe-area-inset-bottom)] no-print"
+      className="lg:hidden fixed bottom-0 inset-x-0 z-40 border-t border-[#E5E7EF] bg-white/95 backdrop-blur-sm pb-[env(safe-area-inset-bottom)] no-print"
     >
       <div className="mx-auto grid max-w-lg grid-cols-5 items-end px-1.5 pt-1.5 pb-2">
         {ownerItems.map((item) => {
@@ -184,13 +184,13 @@ export function MobileBottomNav({
               >
                 <span
                   className={cn(
-                    "flex h-15 w-15 items-center justify-center rounded-full bg-[#123E5C] text-white shadow-lg ring-4 ring-white transition-transform active:scale-95",
+                    "flex h-15 w-15 items-center justify-center rounded-full bg-[#6555DC] text-white shadow-lg ring-4 ring-white transition-transform active:scale-95",
                     active && "ring-[#E4AD45]/50",
                   )}
                 >
                   <Icon className="h-6 w-6 text-white" />
                 </span>
-                <span className="mt-1 text-[11px] font-bold text-[#123E5C] leading-tight">
+                <span className="mt-1 text-[11px] font-bold text-[#6555DC] leading-tight">
                   {item.label}
                 </span>
               </Link>
@@ -206,7 +206,7 @@ export function MobileBottomNav({
               onClick={() => setPendingNav({ href: item.href, fromPath: pathname })}
               className={cn(
                 "flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[11px] transition-all active:scale-95 active:bg-slate-100/70",
-                active ? "font-bold text-[#123E5C]" : "font-medium text-[#8196A5] hover:text-[#123E5C]",
+                active ? "font-bold text-[#6555DC]" : "font-medium text-[#5C6378] hover:text-[#6555DC]",
               )}
             >
               <Icon className="h-5 w-5 shrink-0" />
@@ -214,7 +214,7 @@ export function MobileBottomNav({
               <span
                 className={cn(
                   "h-1 w-4 rounded-full transition-opacity",
-                  active ? "bg-[#123E5C] opacity-100" : "opacity-0",
+                  active ? "bg-[#6555DC] opacity-100" : "opacity-0",
                 )}
               />
             </Link>

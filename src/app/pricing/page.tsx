@@ -126,13 +126,19 @@ export default async function PricingPage({
     // Fallback to Starter 300 EGP config
   }
 
+  const hasGrowthPublished = plans.some((p) => p.code === "growth");
+  const hasPartnerPublished = plans.some((p) => p.code === "partner");
+  const visibleFaqs = APPROVED_FAQS_AR.filter((item) =>
+    hasGrowthPublished ? true : !item.q.includes("Growth"),
+  );
+
   return (
-    <div className="min-h-screen flex flex-col bg-[#F8F9FB]">
+    <div className="min-h-screen flex flex-col bg-[#F7F7FA]">
       <SiteHeader locale={locale} auth={auth} />
 
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-12 sm:px-6 lg:px-8 space-y-16">
         {isAdminPreview && (
-          <div className="rounded-xl border border-[#E4AD45] bg-[#E4AD45]/15 px-4 py-3 text-xs font-semibold text-[#142431] flex items-center gap-2">
+          <div className="rounded-xl border border-[#E4AD45] bg-[#E4AD45]/15 px-4 py-3 text-xs font-semibold text-[#171D2B] flex items-center gap-2">
             <Eye className="h-4 w-4 text-[#B7791F]" />
             <span>
               Admin Draft Preview Mode — DRAFT plans (Growth / Partner) are hidden from public visitors.
@@ -143,27 +149,27 @@ export default async function PricingPage({
         {/* Section 1 — Hero */}
         <section className="text-center max-w-3xl mx-auto space-y-4">
           <Badge variant="gold">
-            {isAr ? "خلي عميلك يرجعلك تاني" : "Every Visit Matters — Transparent EGP Pricing"}
+            {isAr ? "Less Setup. More Value. • إعداد أقل. قيمة أكبر." : "Less Setup. More Value."}
           </Badge>
-          <h1 className="text-3xl font-bold tracking-tight text-[#142431] sm:text-4xl">
+          <h1 className="text-3xl font-bold tracking-tight text-[#171D2B] sm:text-4xl">
             {isAr
-              ? "اختار الباقة اللي تناسب نمو نشاطك."
-              : "Choose the plan that fits your business growth."}
+              ? "ابدأ تكافئ زباينك من غير ما تغيّر طريقة شغلك."
+              : "Start rewarding customers without changing how you work."}
           </h1>
-          <p className="text-sm text-[#64748B] sm:text-base leading-relaxed">
+          <p className="text-sm text-[#5C6378] sm:text-base leading-relaxed">
             {isAr
-              ? "سواء لسه بتبدأ برنامج الولاء، أو عايز تفهم عملاءك وتحسن فرص رجوعهم، Recall معاك في كل مرحلة. ابدأ بتصميم ومعاينة برنامج الولاء مجانًا قبل الاشتراك."
-              : "Whether you are launching your first loyalty card or optimizing repeat visits, start by designing and previewing your card for free before subscribing."}
+              ? "اعمل برنامجك بنفسك وشوف كارت محلك مجاناً، ولما تجهز فعّل اشتراكك عبر InstaPay في دقايق."
+              : "Build and preview your rewards card for free, then activate via InstaPay in minutes when you are ready."}
           </p>
           <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
             <Button asChild variant="primary" size="lg">
-              <Link href="/signup">
+              <Link href="/#designer">
                 <Sparkles className="h-4 w-4 text-[#E4AD45]" />
-                <span>{isAr ? "صمم بطاقة الولاء مجانًا" : "Design Your Loyalty Card Free"}</span>
+                <span>{isAr ? "اعمل برنامجك مجاناً" : "Create Your Program Free"}</span>
               </Link>
             </Button>
-            <span className="text-xs font-medium text-[#64748B]">
-              {isAr ? "شوف المعاينة قبل ما تدفع الاشتراك." : "Preview your card before paying."}
+            <span className="text-xs font-medium text-[#5C6378]">
+              {isAr ? "شوف شكل كارتك قبل ما تدفع جنيه." : "Preview your card before paying."}
             </span>
           </div>
         </section>
@@ -257,52 +263,70 @@ export default async function PricingPage({
         </section>
         )}
 
-        {/* Section 3 — Business Outcome Comparison */}
-        <section className="space-y-4">
-          <div className="text-center">
-            <h2 className="text-xl font-bold text-[#142431]">
-              {isAr ? "مقارنة القيمة والنتائج لنشاطك" : "Value Comparison by Business Outcome"}
-            </h2>
-          </div>
-          <Card className="overflow-x-auto">
-            <table className="w-full text-start text-xs">
-              <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
-                <tr>
-                  <th className="px-4 py-3 text-start">{isAr ? "المجال" : "Outcome Area"}</th>
-                  <th className="px-4 py-3 text-start">Starter (300 EGP)</th>
-                  <th className="px-4 py-3 text-start">Growth (500 EGP — Draft)</th>
-                  <th className="px-4 py-3 text-start">Partner (900 EGP — Draft)</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                <tr>
-                  <td className="px-4 py-3 font-semibold text-[#142431]">
-                    {isAr ? "تشغيل الولاء" : "Loyalty Operations"}
-                  </td>
-                  <td className="px-4 py-3">{isAr ? "برنامج واحد + QR + ماسح الكاشير" : "1 program + QR + Scanner"}</td>
-                  <td className="px-4 py-3">{isAr ? "كل ما في Starter" : "All Starter"}</td>
-                  <td className="px-4 py-3">{isAr ? "كل ما في Growth" : "All Growth"}</td>
-                </tr>
-                <tr>
-                  <td className="px-4 py-3 font-semibold text-[#142431]">
-                    {isAr ? "قاعدة بيانات العملاء" : "Customer Database"}
-                  </td>
-                  <td className="px-4 py-3">{isAr ? "كاملة + تصدير CSV عربي" : "Full DB + UTF-8 CSV Export"}</td>
-                  <td className="px-4 py-3">{isAr ? "كاملة + شرائح متقدمة" : "Full DB + Advanced Segments"}</td>
-                  <td className="px-4 py-3">{isAr ? "كاملة + مراجعة مخصصة" : "Full DB + Custom Review"}</td>
-                </tr>
-                <tr>
-                  <td className="px-4 py-3 font-semibold text-[#142431]">
-                    {isAr ? "تحليلات واستراتيجية" : "Analytics & Strategy"}
-                  </td>
-                  <td className="px-4 py-3">{isAr ? "ملخص الزيارات والعملاء العائدين" : "Basic Returning Summary"}</td>
-                  <td className="px-4 py-3">{isAr ? "Recall Advisor + Recall Insights" : "Recall Advisor + Recall Insights"}</td>
-                  <td className="px-4 py-3">{isAr ? "متقدمة + جلسة استراتيجية شهرية" : "Advanced + 1×30m Monthly Session"}</td>
-                </tr>
-              </tbody>
-            </table>
-          </Card>
-        </section>
+        {/* Section 3 — Business Outcome Comparison (Published Plans Only unless Admin Preview) */}
+        {plans.length > 0 && (
+          <section className="space-y-4">
+            <div className="text-center">
+              <h2 className="text-xl font-bold text-[#142431]">
+                {isAr ? "ملخص ما تحصل عليه في الباقة المتاحة" : "What You Receive"}
+              </h2>
+            </div>
+            <Card className="overflow-x-auto">
+              <table className="w-full text-start text-xs">
+                <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
+                  <tr>
+                    <th className="px-4 py-3 text-start">{isAr ? "المجال" : "Outcome Area"}</th>
+                    <th className="px-4 py-3 text-start">Starter (300 EGP)</th>
+                    {hasGrowthPublished && (
+                      <th className="px-4 py-3 text-start">Growth (500 EGP)</th>
+                    )}
+                    {hasPartnerPublished && (
+                      <th className="px-4 py-3 text-start">Partner (900 EGP)</th>
+                    )}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  <tr>
+                    <td className="px-4 py-3 font-semibold text-[#142431]">
+                      {isAr ? "تشغيل الولاء" : "Loyalty Operations"}
+                    </td>
+                    <td className="px-4 py-3">{isAr ? "برنامج واحد + QR + ماسح الكاشير" : "1 program + QR + Scanner"}</td>
+                    {hasGrowthPublished && (
+                      <td className="px-4 py-3">{isAr ? "كل ما في Starter" : "All Starter"}</td>
+                    )}
+                    {hasPartnerPublished && (
+                      <td className="px-4 py-3">{isAr ? "كل ما في Growth" : "All Growth"}</td>
+                    )}
+                  </tr>
+                  <tr>
+                    <td className="px-4 py-3 font-semibold text-[#142431]">
+                      {isAr ? "قاعدة بيانات العملاء" : "Customer Database"}
+                    </td>
+                    <td className="px-4 py-3">{isAr ? "كاملة + تصدير CSV عربي" : "Full DB + UTF-8 CSV Export"}</td>
+                    {hasGrowthPublished && (
+                      <td className="px-4 py-3">{isAr ? "كاملة + شرائح متقدمة" : "Full DB + Advanced Segments"}</td>
+                    )}
+                    {hasPartnerPublished && (
+                      <td className="px-4 py-3">{isAr ? "كاملة + مراجعة مخصصة" : "Full DB + Custom Review"}</td>
+                    )}
+                  </tr>
+                  <tr>
+                    <td className="px-4 py-3 font-semibold text-[#142431]">
+                      {isAr ? "التحليلات والمتابعة" : "Analytics & Strategy"}
+                    </td>
+                    <td className="px-4 py-3">{isAr ? "ملخص الزيارات والعملاء العائدين" : "Basic Returning Summary"}</td>
+                    {hasGrowthPublished && (
+                      <td className="px-4 py-3">{isAr ? "Recall Advisor + Recall Insights" : "Recall Advisor + Recall Insights"}</td>
+                    )}
+                    {hasPartnerPublished && (
+                      <td className="px-4 py-3">{isAr ? "متقدمة + جلسة استراتيجية شهرية" : "Advanced + 1×30m Monthly Session"}</td>
+                    )}
+                  </tr>
+                </tbody>
+              </table>
+            </Card>
+          </section>
+        )}
 
         {/* Section 4 — Educational ROI Calculator */}
         <section className="max-w-3xl mx-auto space-y-3">
@@ -310,7 +334,7 @@ export default async function PricingPage({
             <h2 className="text-xl font-bold text-[#142431]">
               {isAr ? "احسب نقطة التعادل التقديرية" : "Educational Break-Even Calculator"}
             </h2>
-            <p className="text-xs text-slate-500 mt-1">
+            <p className="text-xs text-[#526575] mt-1">
               {isAr
                 ? "أداة تعليمية لتقدير عدد الزيارات الإضافية اللازمة لتغطية الاشتراك (ليست أرباحاً مضمونة)."
                 : "Educational simulation only—does not guarantee sales or profit."}
@@ -325,10 +349,10 @@ export default async function PricingPage({
             {isAr ? "الأسئلة الشائعة" : "Frequently Asked Questions"}
           </h2>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            {APPROVED_FAQS_AR.map((item) => (
+            {visibleFaqs.map((item) => (
               <Card key={item.q} className="p-4 space-y-1.5">
                 <p className="text-xs font-bold text-[#142431]">{item.q}</p>
-                <p className="text-xs text-slate-600 leading-relaxed">{item.a}</p>
+                <p className="text-xs text-[#526575] leading-relaxed">{item.a}</p>
               </Card>
             ))}
           </div>
@@ -344,7 +368,7 @@ export default async function PricingPage({
           </p>
           <div className="pt-2">
             <Button asChild variant="gold" size="lg">
-              <Link href="/signup">
+              <Link href="/#designer">
                 {isAr ? "صمم برنامج الولاء مجانًا" : "Design Your Program Free"}
               </Link>
             </Button>

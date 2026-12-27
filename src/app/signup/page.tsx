@@ -36,6 +36,7 @@ export default async function SignupPage({
       locale={locale}
       nextPath={params.next}
       templateSlug={params.template}
+      planCode={params.plan}
     />
   );
 }

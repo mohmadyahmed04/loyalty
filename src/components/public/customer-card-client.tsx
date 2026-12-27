@@ -22,7 +22,9 @@ import {
   Wifi,
 } from "lucide-react";
 import type { CardDesignConfig } from "@/lib/loyalty/types";
+import { resolveBrandInvitationTheme } from "@/lib/loyalty/brand-themes";
 import {
+  formatGoalGradientMessage,
   formatLocalizedLedgerEntryType,
   formatLocalizedRewardText,
 } from "@/lib/loyalty/localization";
@@ -31,6 +33,7 @@ import { LoyaltyCardPreview } from "@/components/loyalty/loyalty-card-preview";
 import { Button } from "@/components/ui/button";
 import { Badge, Card } from "@/components/ui/card";
 import { Input, Label } from "@/components/ui/input";
+import { CelebrationBurst } from "@/components/ui/feedback";
 import { formatDateTime, formatShortDate } from "@/lib/utils";
 
 interface BeforeInstallPromptEvent extends Event {
@@ -54,6 +57,7 @@ export interface CustomerCardPayload {
   };
   organization: {
     name: string;
+    category?: string;
     logo_url: string | null;
     address: string | null;
     phone_e164: string | null;
@@ -69,6 +73,10 @@ export interface CustomerCardPayload {
     offer_title: string;
     reward_title: string;
     reward_description: string;
+    program_type?: "VISITS" | "POINTS";
+    points_earning_mode?: "PER_PURCHASE" | "FIXED_PER_VISIT";
+    points_per_unit?: number;
+    egp_per_point?: number;
     required_stamps: number;
     terms_and_conditions: string;
     design_config: CardDesignConfig;
@@ -276,12 +284,26 @@ export function CustomerCardClient({
     };
   }, [fetchLatestCard, liveConnected, realtimeTopic]);
 
+  const isPointsProgram = cardData.version.program_type === "POINTS";
+  const brandTheme = resolveBrandInvitationTheme(
+    cardData.organization.category,
+    cardData.version.design_config,
+    locale,
+  );
   const availableRewards = cardData.rewards.filter((r) => r.status === "AVAILABLE");
   const redeemedRewards = cardData.rewards.filter((r) => r.status === "REDEEMED");
   const remainingVisits = Math.max(
     0,
     cardData.version.required_stamps - cardData.account.current_stamps,
   );
+  const goalGradientMessage = formatGoalGradientMessage({
+    current: cardData.account.current_stamps,
+    required: cardData.version.required_stamps,
+    availableRewardsCount: availableRewards.length,
+    programType: cardData.version.program_type ?? "VISITS",
+    rewardTitle: cardData.version.reward_title,
+    locale,
+  });
   const fullName = [cardData.customer.first_name, cardData.customer.last_name]
     .filter(Boolean)
     .join(" ");
@@ -299,8 +321,8 @@ export function CustomerCardClient({
         await navigator.share({
           title: `${cardData.organization.name} — ${cardData.version.program_name}`,
           text: isAr
-            ? `بطاقة الولاء بتاعتي في ${cardData.organization.name}`
-            : `My digital loyalty card for ${cardData.organization.name}`,
+            ? `كارتي في ${cardData.organization.name}`
+            : `My rewards card for ${cardData.organization.name}`,
           url: shareUrl,
         });
         return;
@@ -336,7 +358,9 @@ export function CustomerCardClient({
       ctx.fillStyle = "#475569";
       ctx.fillText(`${cardData.version.program_name} • ${fullName}`, 72, 158);
       ctx.fillText(
-        `${cardData.account.current_stamps} / ${cardData.version.required_stamps} ${isAr ? "ختم" : "stamps"}`,
+        `${cardData.account.current_stamps} / ${cardData.version.required_stamps} ${
+          isPointsProgram ? (isAr ? "نقطة" : "pts") : isAr ? "ختم" : "stamps"
+        }`,
         72,
         202,
       );
@@ -483,24 +507,25 @@ export function CustomerCardClient({
   }
 
   function formatEntryLabel(type: string): string {
-    return formatLocalizedLedgerEntryType(type, locale);
+    return formatLocalizedLedgerEntryType(type, locale, isPointsProgram);
   }
 
   return (
     <div
       dir={isAr ? "rtl" : "ltr"}
-      className="min-h-screen bg-[#FAFAFA] px-4 py-6 sm:py-10 flex flex-col items-center"
+      className="min-h-dvh px-4 py-6 sm:py-10 flex flex-col items-center"
+      style={{ backgroundColor: brandTheme.pageBackground }}
     >
-      <div className="w-full max-w-md space-y-5">
-        {/* Top bar */}
+      <div className="w-full max-w-md space-y-4">
+        {/* 1. Merchant Identity Top Bar */}
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <p className="text-xs font-medium text-slate-500">
-                {isAr ? "بطاقة الولاء الدائمة" : "Permanent Loyalty Card"}
+              <p className="text-xs font-medium text-[#5C6378]">
+                {isAr ? "كارتك عندنا" : "Your Rewards Card"}
               </p>
               <span
-                className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-medium text-emerald-700"
+                className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-medium text-[#16805D]"
                 title={liveConnected ? "Realtime connected" : "Auto-sync active"}
               >
                 <Wifi className="h-2.5 w-2.5" />
@@ -513,7 +538,7 @@ export function CustomerCardClient({
                     : "Sync"}
               </span>
             </div>
-            <h1 className="text-base font-bold text-slate-900 truncate">
+            <h1 className="text-base font-bold text-[#171D2B] truncate">
               {cardData.organization.name}
             </h1>
           </div>
@@ -522,7 +547,7 @@ export function CustomerCardClient({
             <button
               type="button"
               onClick={() => setLocale((prev) => (prev === "ar" ? "en" : "ar"))}
-              className="rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-[11px] font-medium text-slate-600 hover:bg-zinc-50 cursor-pointer"
+              className="rounded-lg border border-black/10 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#142431] hover:bg-white/80 cursor-pointer"
             >
               {isAr ? "EN" : "عربي"}
             </button>
@@ -539,7 +564,33 @@ export function CustomerCardClient({
           </div>
         </div>
 
-        {/* Main Branded Card with Permanent Cashier QR */}
+        {/* 2. Goal Gradient Progress / Reward Ready Banner */}
+        <div
+          role="status"
+          aria-live="polite"
+          className={`rounded-2xl border px-4 py-3 flex items-center justify-between gap-3 text-xs font-bold ${
+            availableRewards.length > 0 || remainingVisits === 0
+              ? "border-[#E4AD45]/60 bg-[#E4AD45]/15 text-[#142431]"
+              : "border-black/10 bg-white text-[#142431]"
+          }`}
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            {availableRewards.length > 0 || remainingVisits === 0 ? (
+              <Sparkles className="h-4 w-4 shrink-0 text-[#B7791F]" />
+            ) : (
+              <Gift className="h-4 w-4 shrink-0" style={{ color: brandTheme.accentColor }} />
+            )}
+            <span className="truncate">{goalGradientMessage}</span>
+          </div>
+          <span
+            className="shrink-0 font-mono tabular-nums text-[11px] font-bold"
+            style={{ color: brandTheme.accentColor }}
+          >
+            {cardData.account.current_stamps}/{cardData.version.required_stamps}
+          </span>
+        </div>
+
+        {/* 3. Main Branded Card with Immediate Customer QR */}
         <LoyaltyCardPreview
           design={{
             ...cardData.version.design_config,
@@ -553,6 +604,9 @@ export function CustomerCardClient({
             rewardDescription: cardData.version.reward_description,
             requiredVisits: cardData.version.required_stamps,
           }}
+          programType={cardData.version.program_type ?? "VISITS"}
+          egpPerPoint={cardData.version.egp_per_point}
+          pointsPerUnit={cardData.version.points_per_unit}
           filledStamps={cardData.account.current_stamps}
           availableRewardsCount={availableRewards.length}
           customerFirstName={fullName}
@@ -561,64 +615,98 @@ export function CustomerCardClient({
           locale={locale}
         />
 
-        {/* Permanent Membership Identity Strip */}
-        <Card className="p-3.5 bg-white flex items-center justify-between gap-2 text-xs">
-          <div className="space-y-0.5 min-w-0">
-            <p className="text-[11px] text-slate-500">
-              {isAr ? "كود البطاقة الدائم" : "Permanent QR Card ID"}
-            </p>
-            <p className="font-mono font-bold text-slate-900 truncate" dir="ltr">
-              {cardData.card.card_code}
-            </p>
-          </div>
-          <Badge variant={cardData.account.status === "SUSPENDED" ? "neutral" : "success"}>
-            {cardData.account.status === "SUSPENDED"
-              ? isAr
-                ? "موقوفة"
-                : "Suspended"
-              : isAr
-                ? "نشطة"
-                : "Active"}
-          </Badge>
-        </Card>
+        {/* 4. Elevated Eligible Rewards when unlocked */}
+        {availableRewards.length > 0 && (
+          <Card variant="reward" className="relative overflow-hidden p-4 space-y-2.5 animate-recall-pop">
+            <CelebrationBurst active={availableRewards.length > 0} />
+            <div className="flex items-center justify-between relative z-10">
+              <div className="flex items-center gap-2">
+                <Sparkles className="h-4 w-4 text-[var(--warning)]" />
+                <h2 className="text-sm font-bold text-[var(--brand-ink)]">
+                  {isAr ? "مبروك! هديتك بقت جاهزة 🎁" : "Congrats! Your reward is ready 🎁"}
+                </h2>
+              </div>
+              <Badge variant="success">{availableRewards.length}</Badge>
+            </div>
+            <div className="space-y-2">
+              {availableRewards.map((reward) => (
+                <div
+                  key={reward.id}
+                  className="rounded-xl border border-emerald-200 bg-white p-3 flex items-start justify-between gap-2"
+                >
+                  <div>
+                    <p className="text-xs font-bold text-[#171D2B]">
+                      {formatLocalizedRewardText(reward.reward_title, locale)}
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-[#5C6378]">{reward.reward_description}</p>
+                    {reward.expires_at && (
+                      <p className="mt-1 text-[10px] text-[#16805D]">
+                        {isAr ? "صالحة لحد:" : "Valid until:"}{" "}
+                        {formatShortDate(reward.expires_at, locale)}
+                      </p>
+                    )}
+                  </div>
+                  <Badge variant="success">{isAr ? "خد هديتك" : "Ready"}</Badge>
+                </div>
+              ))}
+              <p className="text-[11px] font-medium text-[#16805D]">
+                {isAr
+                  ? "ورّي الكود اللي فوق للكاشير وخد هديتك."
+                  : "Show your QR code above to the cashier to claim your reward."}
+              </p>
+            </div>
+          </Card>
+        )}
 
-        {/* Quick Save & Share Actions */}
-        <div className="grid grid-cols-2 gap-2.5">
-          <Button type="button" variant="primary" onClick={handleSaveCardPass}>
-            <Download className="h-4 w-4" />
-            <span>{isAr ? "حفظ البطاقة" : "Save My Card"}</span>
-          </Button>
-          <Button type="button" variant="outline" onClick={handleCopyCardLink}>
-            {copied ? <Check className="h-4 w-4 text-emerald-600" /> : <Copy className="h-4 w-4" />}
-            <span>{copied ? (isAr ? "تم النسخ" : "Copied") : isAr ? "نسخ رابط البطاقة" : "Copy Card Link"}</span>
-          </Button>
-          <Button type="button" variant="outline" onClick={handleShareCard}>
-            <Share2 className="h-4 w-4" />
-            <span>
-              {sharedNotice
-                ? isAr
-                  ? "تم نسخ الرابط"
-                  : "Link Copied"
-                : isAr
-                  ? "مشاركة البطاقة"
-                  : "Share Card Link"}
-            </span>
-          </Button>
-          <Button type="button" variant="primary" onClick={handleAddToHomeScreen}>
+        {/* 5. Single Primary Save CTA + Secondary Actions */}
+        <div className="space-y-2.5">
+          <Button
+            type="button"
+            size="lg"
+            className="w-full font-bold shadow-sm"
+            style={{
+              backgroundColor: brandTheme.accentColor,
+              color: brandTheme.accentForeground,
+            }}
+            onClick={handleAddToHomeScreen}
+          >
             <BookmarkPlus className="h-4 w-4" />
-            <span>{isAr ? "احفظ بطاقتك على الموبايل" : "Save Card to Phone"}</span>
+            <span>{isAr ? "احفظ كارتك على الموبايل" : "Save Card to Phone"}</span>
           </Button>
+
+          <div className="grid grid-cols-3 gap-2">
+            <Button type="button" variant="outline" size="sm" onClick={handleSaveCardPass}>
+              <Download className="h-3.5 w-3.5" />
+              <span>{isAr ? "احفظ صورة" : "Save Image"}</span>
+            </Button>
+            <Button type="button" variant="outline" size="sm" onClick={handleCopyCardLink}>
+              {copied ? <Check className="h-3.5 w-3.5 text-[#16805D]" /> : <Copy className="h-3.5 w-3.5" />}
+              <span>{copied ? (isAr ? "اتنسخ" : "Copied") : isAr ? "انسخ اللينك" : "Copy Link"}</span>
+            </Button>
+            <Button type="button" variant="outline" size="sm" onClick={handleShareCard}>
+              <Share2 className="h-3.5 w-3.5" />
+              <span>
+                {sharedNotice
+                  ? isAr
+                    ? "اتنسخ"
+                    : "Copied"
+                  : isAr
+                    ? "شارك"
+                    : "Share"}
+              </span>
+            </Button>
+          </div>
         </div>
 
-        <p className="text-center text-[11px] text-slate-500">
+        <p className="text-center text-[11px] text-[#5C6378]">
           {isAr
-            ? "خلي بطاقتك معاك وافتحها بسهولة في كل زيارة."
-            : "Keep your card handy and open it easily on every visit."}
+            ? "ورّي الكود للكاشير في كل زيارة عشان تتحسبلك."
+            : "Show your code to the cashier on every visit."}
           {hasMultipleSavedCards && (
             <>
               {" • "}
-              <a href="/my-card" className="font-semibold text-[#123E5C] underline">
-                {isAr ? "عرض كل بطاقاتي" : "View All My Cards"}
+              <a href="/my-card" className="font-semibold text-[#6555DC] underline">
+                {isAr ? "شوف كل كروتك" : "View All My Cards"}
               </a>
             </>
           )}
@@ -641,8 +729,14 @@ export function CustomerCardClient({
         )}
 
         {showSaveHint && (
-          <Card className="p-3.5 text-xs text-slate-700 bg-indigo-50/70 border-indigo-200 space-y-2 leading-relaxed">
-            <p className="font-semibold text-indigo-950">
+          <Card
+            className="p-3.5 text-xs text-[#142431] space-y-2 leading-relaxed"
+            style={{
+              backgroundColor: brandTheme.headerTint,
+              borderColor: brandTheme.surfaceBorder,
+            }}
+          >
+            <p className="font-semibold text-[#142431]">
               {isAr ? "احفظ بطاقتك على الموبايل:" : "Save Card to Home Screen:"}
             </p>
             {platformHint === "in_app" ? (
@@ -664,7 +758,7 @@ export function CustomerCardClient({
                   : "• Android (Chrome): Open menu (⋮) and tap “Add to Home Screen”."}
               </p>
             )}
-            <p className="text-[11px] text-slate-500 border-t border-indigo-200/70 pt-1.5">
+            <p className="text-[11px] text-[#526575] border-t border-black/10 pt-1.5">
               {isAr
                 ? "لو كنت حفظت البطاقة سابقاً وكانت بتفتح الصفحة الرئيسية، احذف الأيقونة القديمة وأضفها من جديد — نقاطك وزياراتك محفوظة بالكامل."
                 : "If you previously saved an older icon that opened the homepage, remove the old icon and re-add it — your server-side visits and rewards remain intact."}
@@ -672,106 +766,112 @@ export function CustomerCardClient({
           </Card>
         )}
 
-        {/* Stats Strip */}
+        {/* 6. Stats Strip & Card ID */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
           <Card className="p-3 text-center">
-            <p className="text-[11px] text-slate-500">{isAr ? "الرصيد الحالي" : "Current Stamps"}</p>
-            <p className="mt-0.5 text-base font-bold text-slate-900">
+            <p className="text-[11px] text-[#5C6378]">
+              {isPointsProgram
+                ? isAr
+                  ? "نقاطك"
+                  : "Your Points"
+                : isAr
+                  ? "زياراتك"
+                  : "Your Visits"}
+            </p>
+            <p className="mt-0.5 text-base font-bold text-[#171D2B] tabular-nums">
               {cardData.account.current_stamps} / {cardData.version.required_stamps}
             </p>
           </Card>
           <Card className="p-3 text-center">
-            <p className="text-[11px] text-slate-500">{isAr ? "باقي للمكافأة" : "Remaining"}</p>
-            <p className="mt-0.5 text-base font-bold text-indigo-600">
+            <p className="text-[11px] text-[#5C6378]">{isAr ? "فاضلك كام؟" : "Left to go"}</p>
+            <p
+              className="mt-0.5 text-base font-bold tabular-nums"
+              style={{ color: brandTheme.accentColor }}
+            >
               {remainingVisits}
             </p>
           </Card>
           <Card className="p-3 text-center">
-            <p className="text-[11px] text-slate-500">{isAr ? "إجمالي الزيارات" : "Lifetime Visits"}</p>
-            <p className="mt-0.5 text-base font-bold text-slate-900">
+            <p className="text-[11px] text-[#5C6378]">{isAr ? "كل زياراتك" : "Total Visits"}</p>
+            <p className="mt-0.5 text-base font-bold text-[#171D2B] tabular-nums">
               {cardData.account.total_visits}
             </p>
           </Card>
           <Card className="p-3 text-center">
-            <p className="text-[11px] text-slate-500">{isAr ? "آخر زيارة" : "Last Visit"}</p>
-            <p className="mt-0.5 text-xs font-semibold text-slate-800">
+            <p className="text-[11px] text-[#5C6378]">{isAr ? "آخر زيارة" : "Last Visit"}</p>
+            <p className="mt-0.5 text-xs font-semibold text-[#171D2B]">
               {formatShortDate(cardData.account.last_visit_at, locale)}
             </p>
           </Card>
         </div>
 
-        {/* Available Rewards */}
-        <Card className="p-5 space-y-3">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Gift className="h-4 w-4 text-indigo-600" />
-              <h2 className="text-sm font-semibold text-slate-900">
-                {isAr ? "المكافآت المتاحة" : "Available Rewards"}
-              </h2>
-            </div>
-            <Badge variant={availableRewards.length > 0 ? "success" : "neutral"}>
-              {availableRewards.length}
-            </Badge>
-          </div>
-
-          {availableRewards.length === 0 ? (
-            <p className="text-xs text-slate-500 leading-relaxed">
-              {isAr
-                ? `فاضلك ${remainingVisits} زيارة عشان تفتح مكافأتك (${formatLocalizedRewardText(cardData.version.reward_title, locale)}).`
-                : `Collect ${remainingVisits} more stamp(s) to unlock ${formatLocalizedRewardText(cardData.version.reward_title, locale)}.`}
+        {/* Permanent Membership Identity Strip */}
+        <Card className="p-3.5 bg-white flex items-center justify-between gap-2 text-xs">
+          <div className="space-y-0.5 min-w-0">
+            <p className="text-[11px] text-[#5C6378]">
+              {isAr ? "كود كارتك" : "Your Card Code"}
             </p>
-          ) : (
-            <div className="space-y-2.5">
-              {availableRewards.map((reward) => (
-                <div
-                  key={reward.id}
-                  className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 flex items-start justify-between gap-2"
-                >
-                  <div>
-                    <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-900">
-                      <Sparkles className="h-3.5 w-3.5 text-emerald-600" />
-                      <span>{formatLocalizedRewardText(reward.reward_title, locale)}</span>
-                    </div>
-                    <p className="mt-1 text-[11px] text-emerald-800">{reward.reward_description}</p>
-                    {reward.expires_at && (
-                      <p className="mt-1 text-[10px] text-emerald-700">
-                        {isAr ? "صالحة حتى:" : "Valid until:"}{" "}
-                        {formatShortDate(reward.expires_at, locale)}
-                      </p>
-                    )}
-                  </div>
-                  <Badge variant="success">{isAr ? "جاهزة للاستبدال" : "Ready"}</Badge>
-                </div>
-              ))}
-              <p className="text-[11px] text-slate-500">
-                {isAr
-                  ? "ورّي رمز QR اللي فوق للكاشير عشان تستبدل المكافأة فوراً."
-                  : "Show your QR code above to the cashier to redeem at checkout."}
-              </p>
-            </div>
-          )}
-
-          {redeemedRewards.length > 0 && (
-            <div className="border-t border-zinc-100 pt-3 space-y-2">
-              <p className="text-xs font-semibold text-slate-700">
-                {isAr ? "سجل المكافآت المستبدلة" : "Redeemed Rewards History"}
-              </p>
-              <div className="space-y-1.5">
-                {redeemedRewards.slice(0, 5).map((rw) => (
-                  <div key={rw.id} className="flex items-center justify-between text-xs text-slate-600">
-                    <span className="flex items-center gap-1.5">
-                      <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-                      {formatLocalizedRewardText(rw.reward_title, locale)}
-                    </span>
-                    <span className="text-[11px] text-slate-400">
-                      {formatShortDate(rw.redeemed_at || rw.earned_at, locale)}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
+            <p className="font-mono font-bold text-[#171D2B] truncate" dir="ltr">
+              {cardData.card.card_code}
+            </p>
+          </div>
+          <Badge variant={cardData.account.status === "SUSPENDED" ? "neutral" : "success"}>
+            {cardData.account.status === "SUSPENDED"
+              ? isAr
+                ? "موقوف"
+                : "Suspended"
+              : isAr
+                ? "شغّال"
+                : "Active"}
+          </Badge>
         </Card>
+
+        {/* Next Reward & Redeemed History */}
+        {(availableRewards.length === 0 || redeemedRewards.length > 0) && (
+          <Card className="p-5 space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Gift className="h-4 w-4" style={{ color: brandTheme.accentColor }} />
+                <h2 className="text-sm font-semibold text-[#171D2B]">
+                  {isAr ? "هديتك الجاية" : "Next Reward"}
+                </h2>
+              </div>
+              <Badge variant={availableRewards.length > 0 ? "success" : "neutral"}>
+                {availableRewards.length}
+              </Badge>
+            </div>
+
+            {availableRewards.length === 0 && (
+              <p className="text-xs text-[#5C6378] leading-relaxed">
+                {goalGradientMessage}{" "}
+                <span className="font-semibold text-[#171D2B]">
+                  ({formatLocalizedRewardText(cardData.version.reward_title, locale)})
+                </span>
+              </p>
+            )}
+
+            {redeemedRewards.length > 0 && (
+              <div className="border-t border-zinc-100 pt-3 space-y-2">
+                <p className="text-xs font-semibold text-[#171D2B]">
+                  {isAr ? "الهدايا اللي خدتها" : "Rewards Claimed"}
+                </p>
+                <div className="space-y-1.5">
+                  {redeemedRewards.slice(0, 5).map((rw) => (
+                    <div key={rw.id} className="flex items-center justify-between text-xs text-[#526575]">
+                      <span className="flex items-center gap-1.5">
+                        <CheckCircle2 className="h-3.5 w-3.5 text-[#16805D]" />
+                        {formatLocalizedRewardText(rw.reward_title, locale)}
+                      </span>
+                      <span className="text-[11px] text-[#526575]">
+                        {formatShortDate(rw.redeemed_at || rw.earned_at, locale)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </Card>
+        )}
 
         {/* Visit History & Ledger */}
         <Card className="p-5 space-y-3">
@@ -848,12 +948,12 @@ export function CustomerCardClient({
             className="flex w-full items-center justify-between text-start cursor-pointer"
           >
             <div className="flex items-center gap-2">
-              <ShieldCheck className="h-4 w-4 text-indigo-600" />
+              <ShieldCheck className="h-4 w-4 text-[#123E5C]" />
               <div>
-                <p className="text-sm font-semibold text-slate-900">
+                <p className="text-sm font-semibold text-[#142431]">
                   {isAr ? "أمان البطاقة والاسترجاع" : "Card Security & Recovery"}
                 </p>
-                <p className="text-[11px] text-slate-500">
+                <p className="text-[11px] text-[#526575]">
                   {cardData.has_recovery_pin
                     ? isAr
                       ? "الرمز السري (PIN) مفعّل للاسترجاع من أي جهاز"
@@ -878,12 +978,12 @@ export function CustomerCardClient({
           {showSecurityPanel && (
             <div className="border-t border-zinc-100 pt-3 space-y-4">
               {securityError && (
-                <div className="rounded-xl border border-rose-200 bg-rose-50 p-2.5 text-xs text-rose-700">
+                <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-2.5 text-xs text-rose-700">
                   {securityError}
                 </div>
               )}
               {securityMessage && (
-                <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-2.5 text-xs text-emerald-900">
+                <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-2.5 text-xs text-emerald-900">
                   {securityMessage}
                 </div>
               )}
@@ -904,6 +1004,7 @@ export function CustomerCardClient({
                     inputMode="numeric"
                     minLength={4}
                     maxLength={6}
+                    dir="ltr"
                     placeholder="••••"
                     value={newPin}
                     onChange={(e) => setNewPin(e.target.value.replace(/\D/g, "").slice(0, 6))}
@@ -932,11 +1033,11 @@ export function CustomerCardClient({
                   </span>
                 </Button>
                 {backupCode && (
-                  <div className="rounded-xl border border-indigo-200 bg-indigo-50 p-3 text-center space-y-1">
-                    <p className="text-[11px] text-indigo-800">
+                  <div className="rounded-xl border border-[#123E5C]/25 bg-[#123E5C]/5 p-3 text-center space-y-1">
+                    <p className="text-[11px] text-[#123E5C]">
                       {isAr ? "رمز الاسترجاع الاحتياطي:" : "Backup Recovery Code:"}
                     </p>
-                    <p className="font-mono text-sm font-bold text-indigo-950" dir="ltr">
+                    <p className="font-mono text-sm font-bold text-[#142431]" dir="ltr">
                       {backupCode}
                     </p>
                   </div>
@@ -992,10 +1093,10 @@ export function CustomerCardClient({
         <footer className="pt-1 pb-4 text-center" dir="ltr">
           <Link
             href="/"
-            className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#64748B] hover:text-[#123E5C] transition-colors"
+            className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#5C6378] hover:text-[#6555DC] transition-colors"
           >
             <span>Powered by</span>
-            <span className="font-bold text-[#123E5C]">Recall</span>
+            <span className="font-bold text-[#6555DC]">RECALL</span>
           </Link>
         </footer>
       </div>

@@ -105,8 +105,8 @@ export function OnboardingWizard({
         ...tpl.defaultOfferConfig,
         programName: draft.businessName
           ? isAr
-            ? `برنامج ولاء ${draft.businessName}`
-            : `${draft.businessName} Loyalty`
+            ? `مكافآت ${draft.businessName}`
+            : `${draft.businessName} Rewards`
           : tpl.defaultOfferConfig.programName,
         rewardTitle: draft.rewardTitle || tpl.defaultOfferConfig.rewardTitle,
         programType: draft.programType,
@@ -150,18 +150,18 @@ export function OnboardingWizard({
 
   const wizardSteps = isAr
     ? [
-        { num: 1, label: "هوية النشاط" },
-        { num: 2, label: "اختر القالب" },
-        { num: 3, label: "صمّم البطاقة" },
-        { num: 4, label: "أنشئ العرض" },
-        { num: 5, label: "معاينة ونشر" },
+        { num: 1, label: "بيانات محلك" },
+        { num: 2, label: "اختار الشكل" },
+        { num: 3, label: "ظبّط الكارت" },
+        { num: 4, label: "حدّد الهدية" },
+        { num: 5, label: "شغّل البرنامج" },
       ]
     : [
-        { num: 1, label: "Business Identity" },
-        { num: 2, label: "Choose Template" },
-        { num: 3, label: "Design Card" },
-        { num: 4, label: "Create Offer" },
-        { num: 5, label: "Preview & Publish" },
+        { num: 1, label: "Business Info" },
+        { num: 2, label: "Pick a Style" },
+        { num: 3, label: "Customize Card" },
+        { num: 4, label: "Set Reward" },
+        { num: 5, label: "Go Live" },
       ];
 
   async function handleLogoUpload(file: File) {
@@ -288,16 +288,16 @@ export function OnboardingWizard({
   }
 
   return (
-    <div className="min-h-screen bg-[#FAFAFA]">
+    <div className="min-h-screen bg-[#F7F7FA]">
       {/* Guided 5-Step Progress Bar */}
-      <div className="border-b border-zinc-200 bg-white px-4 py-3">
+      <div className="border-b border-[#E5E7EF] bg-white px-4 py-3">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 overflow-x-auto">
           <div className="flex items-center gap-2 shrink-0">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-900 text-white">
-              <Sparkles className="h-4 w-4 text-indigo-300" />
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#6555DC] text-white">
+              <Sparkles className="h-4 w-4 text-[#E4AD45]" />
             </div>
-            <span className="text-sm font-bold text-slate-900 hidden sm:inline">
-              {isAr ? "إعداد بطاقة الولاء" : "Loyalty Setup"}
+            <span className="text-sm font-bold text-[#171D2B] hidden sm:inline">
+              {isAr ? "اعمل برنامجك" : "Program Setup"}
             </span>
           </div>
 
@@ -311,10 +311,10 @@ export function OnboardingWizard({
                     className={cn(
                       "flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold",
                       completed
-                        ? "bg-emerald-600 text-white"
+                        ? "bg-[#16805D] text-white"
                         : active
-                          ? "bg-indigo-600 text-white"
-                          : "bg-zinc-200 text-slate-600",
+                          ? "bg-[#6555DC] text-white"
+                          : "bg-[#F0F0F6] text-[#5C6378]",
                     )}
                   >
                     {completed ? <Check className="h-3.5 w-3.5" /> : s.num}
@@ -322,7 +322,7 @@ export function OnboardingWizard({
                   <span
                     className={cn(
                       "text-xs font-medium",
-                      active ? "text-slate-900" : "text-slate-500",
+                      active ? "text-[#171D2B]" : "text-[#5C6378]",
                     )}
                   >
                     {s.label}
@@ -338,13 +338,13 @@ export function OnboardingWizard({
       {step === 1 && (
         <div className="mx-auto max-w-xl px-4 py-10 sm:py-14">
           <Card className="p-6 sm:p-8">
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-              {isAr ? "١. عرّف بهوية نشاطك التجاري" : "1. Tell us about your business"}
+            <h1 className="text-2xl font-bold tracking-tight text-[#171D2B]">
+              {isAr ? "١. احكيلنا عن محلك" : "1. Tell us about your business"}
             </h1>
-            <p className="mt-1.5 text-sm text-slate-500">
+            <p className="mt-1.5 text-sm text-[#5C6378]">
               {isAr
-                ? "ستظهر هذه البيانات تلقائياً في قوالب بطاقاتك وصفحة تسجيل العملاء."
-                : "We'll pre-brand your card templates and public customer signup page with these details."}
+                ? "اسم محلك ولوجوك هيظهروا على كارت زباينك فوراً."
+                : "Your business name and logo will appear right on your customers' cards."}
             </p>
 
             {error && (
@@ -473,17 +473,17 @@ export function OnboardingWizard({
         <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
           <div className="mb-8 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
             <div>
-              <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
-                {isAr ? "٢. اختر قالب بطاقة الولاء" : "2. Choose your loyalty card template"}
+              <h1 className="text-2xl font-bold tracking-tight text-[#171D2B] sm:text-3xl">
+                {isAr ? "٢. اختار شكل كارت محلك" : "2. Pick your rewards card style"}
               </h1>
-              <p className="mt-1 text-sm text-slate-600">
+              <p className="mt-1 text-sm text-[#5C6378]">
                 {isAr
-                  ? "كل قالب قابل للتخصيص بالكامل في الخطوة التالية."
-                  : "Pick any design below—you can customize colors, icons, typography, and rewards next."}
+                  ? "اختار أقرب شكل لشغلك وتقدر تغيّر فيه أي حاجة في الخطوة الجاية."
+                  : "Pick any design below—you can customize colors, icons, and rewards next."}
               </p>
             </div>
             {submitting && (
-              <div className="inline-flex items-center gap-2 text-xs font-medium text-indigo-600">
+              <div className="inline-flex items-center gap-2 text-xs font-medium text-[#123E5C]">
                 <Loader2 className="h-4 w-4 animate-spin" />
                 <span>{isAr ? "جاري تجهيز الاستوديو..." : "Opening Card Studio..."}</span>
               </div>

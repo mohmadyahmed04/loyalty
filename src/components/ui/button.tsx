@@ -1,28 +1,33 @@
 import * as React from "react";
 import { Slot } from "@radix-ui/react-slot";
 import { cva, type VariantProps } from "class-variance-authority";
+import { Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-[10px] text-sm font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#123E5C] focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 cursor-pointer active:scale-[0.99]",
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-[var(--radius-md)] text-sm font-semibold transition-all duration-[180ms] ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 cursor-pointer active:scale-[0.98]",
   {
     variants: {
       variant: {
-        default: "bg-[#142431] text-white shadow-xs hover:bg-[#123E5C]",
-        primary: "bg-[#123E5C] text-white shadow-xs hover:bg-[#0E314A]",
+        default:
+          "bg-[var(--brand-ink)] text-white shadow-[var(--shadow-card)] hover:bg-[#242B3E]",
+        primary:
+          "bg-[var(--brand-primary)] text-white shadow-[var(--shadow-card)] hover:bg-[var(--brand-primary-hover)] hover:shadow-[var(--shadow-interactive)]",
         secondary:
-          "bg-[#F1F5F9] text-[#142431] hover:bg-[#E2E8F0] border border-[#E2E8F0]",
+          "bg-[var(--brand-lavender-soft)] text-[var(--brand-primary)] border border-[var(--brand-lavender)]/25 hover:bg-[#E7E0FF]",
         outline:
-          "border border-[#E2E8F0] bg-white text-[#123E5C] hover:bg-[#F8F9FB] shadow-xs",
-        ghost: "text-[#142431] hover:bg-[#F1F5F9]",
-        destructive: "bg-[#DC3545] text-white shadow-xs hover:bg-[#BB2D3B]",
-        gold: "bg-[#E4AD45] text-[#142431] shadow-xs hover:bg-[#D49D35]",
+          "border border-[var(--border)] bg-[var(--surface)] text-[var(--brand-ink)] hover:bg-[var(--background)] hover:border-[var(--brand-lavender)]/50",
+        ghost: "text-[var(--brand-ink)] hover:bg-[var(--brand-lavender-soft)]/70",
+        destructive:
+          "bg-[var(--destructive)] text-white shadow-[var(--shadow-card)] hover:bg-[#C13A3A]",
+        gold:
+          "bg-[var(--accent-sunshine)] text-[var(--brand-ink)] shadow-[var(--shadow-card)] hover:bg-[#F5BC42]",
       },
       size: {
-        default: "h-10 px-4 py-2",
-        sm: "h-8.5 rounded-lg px-3 text-xs",
-        lg: "h-11 rounded-xl px-6 text-base",
-        icon: "h-9 w-9",
+        default: "min-h-[46px] h-[48px] px-5 py-2.5",
+        sm: "min-h-[38px] h-9 rounded-[10px] px-3.5 text-xs",
+        lg: "min-h-[52px] h-[52px] rounded-[var(--radius-lg)] px-6 text-[15px]",
+        icon: "h-11 w-11 rounded-[var(--radius-md)]",
       },
     },
     defaultVariants: {
@@ -36,17 +41,33 @@ export interface ButtonProps
   extends React.ButtonHTMLAttributes<HTMLButtonElement>,
     VariantProps<typeof buttonVariants> {
   asChild?: boolean;
+  loading?: boolean;
 }
 
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, size, asChild = false, ...props }, ref) => {
-    const Comp = asChild ? Slot : "button";
+  ({ className, variant, size, asChild = false, loading = false, disabled, children, ...props }, ref) => {
+    if (asChild) {
+      return (
+        <Slot
+          className={cn(buttonVariants({ variant, size, className }))}
+          ref={ref}
+          {...props}
+        >
+          {children}
+        </Slot>
+      );
+    }
     return (
-      <Comp
+      <button
         className={cn(buttonVariants({ variant, size, className }))}
         ref={ref}
+        disabled={disabled || loading}
+        aria-busy={loading || undefined}
         {...props}
-      />
+      >
+        {loading && <Loader2 className="h-4 w-4 animate-spin shrink-0" aria-hidden="true" />}
+        {children}
+      </button>
     );
   },
 );

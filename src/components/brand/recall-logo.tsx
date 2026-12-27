@@ -28,7 +28,7 @@ export function RecallMark({
   className?: string;
 }) {
   const letterFill =
-    theme === "dark" ? "#FFFFFF" : theme === "mono" ? "currentColor" : "#123E5C";
+    theme === "dark" ? "#FFFFFF" : theme === "mono" ? "currentColor" : "#6555DC";
   const accentFill = theme === "mono" ? "currentColor" : "#E4AD45";
 
   return (
@@ -90,7 +90,7 @@ export function RecallLogo({
       ? "text-white"
       : theme === "mono"
         ? "text-current"
-        : "text-[#123E5C]";
+        : "text-[#171D2B]";
 
   return (
     <span

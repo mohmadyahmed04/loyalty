@@ -50,37 +50,37 @@ export function MyCardLauncherClient({ locale }: { locale: AppLocale }) {
   }, []);
 
   return (
-    <div dir={isAr ? "rtl" : "ltr"} className="min-h-dvh bg-[#F8F9FB] px-4 py-10">
+    <div dir={isAr ? "rtl" : "ltr"} className="min-h-dvh bg-[#F7F7FA] px-4 py-10">
       <div className="mx-auto max-w-md space-y-5">
         <div className="text-center space-y-1.5">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#123E5C] text-white">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#6555DC] text-white">
             <CreditCard className="h-6 w-6" />
           </div>
-          <h1 className="text-xl font-bold text-[#142431]">
-            {isAr ? "بطاقات الولاء المحفوظة" : "Your Saved Loyalty Cards"}
+          <h1 className="text-xl font-bold text-[#171D2B]">
+            {isAr ? "كل كروتك في مكان واحد." : "All Your Cards in One Place"}
           </h1>
-          <p className="text-xs text-[#8196A5]">
+          <p className="text-xs text-[#5C6378]">
             {isAr
-              ? "اختر بطاقة المتجر لفتح رصيدك الحالي أو استرجع بطاقتك بالرمز السري."
-              : "Select a merchant card to view your live balance, or recover a card with your PIN."}
+              ? "اختار كارتك عشان تشوف زياراتك وفاضلك كام على هديتك."
+              : "Pick a card to check your progress and rewards, or recover a card with your PIN."}
           </p>
         </div>
 
         {!loaded ? (
-          <Card className="p-6 text-center text-xs text-slate-500">
-            {isAr ? "جارٍ تحميل البطاقات..." : "Loading your cards..."}
+          <Card className="p-6 text-center text-xs text-[#5C6378]">
+            {isAr ? "ثواني وهنجهزلك كروتك..." : "Getting your cards ready..."}
           </Card>
         ) : cards.length === 0 ? (
           <Card className="p-6 text-center space-y-4">
-            <p className="text-sm text-slate-600">
+            <p className="text-sm text-[#5C6378]">
               {isAr
-                ? "لا توجد بطاقات محفوظة على هذا المتصفح حالياً. يمكنك استرجاع بطاقتك باستخدام رقم الهاتف والرمز السري (PIN)."
-                : "No saved loyalty cards were found in this browser. Recover your card using your phone and PIN."}
+                ? "لسه مفيش كروت محفوظة هنا. لو عندك كارت قبل كده، تقدر تفتحه برقم موبايلك والرقم السري."
+                : "No saved cards found on this browser yet. Recover your card using your phone and PIN."}
             </p>
             <Button asChild variant="primary" className="w-full">
               <Link href="/card/recover">
                 <KeyRound className="h-4 w-4" />
-                <span>{isAr ? "استرجاع بطاقتي" : "Recover My Card"}</span>
+                <span>{isAr ? "افتح كارتك" : "Recover My Card"}</span>
               </Link>
             </Button>
           </Card>
@@ -88,12 +88,12 @@ export function MyCardLauncherClient({ locale }: { locale: AppLocale }) {
           <div className="space-y-3">
             {cards.map((c) => (
               <Link key={c.cardPath} href={c.cardPath} className="block">
-                <Card className="p-4 hover:border-[#123E5C] transition-colors flex items-center justify-between gap-3">
+                <Card className="p-4 hover:border-[#6555DC] transition-colors flex items-center justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="text-sm font-bold text-[#142431] truncate">{c.orgName}</p>
-                    <p className="text-xs text-[#8196A5] truncate">{c.programName}</p>
+                    <p className="text-sm font-bold text-[#171D2B] truncate">{c.orgName}</p>
+                    <p className="text-xs text-[#5C6378] truncate">{c.programName}</p>
                   </div>
-                  <Chevron className="h-5 w-5 shrink-0 text-[#123E5C]" />
+                  <Chevron className="h-5 w-5 shrink-0 text-[#6555DC]" />
                 </Card>
               </Link>
             ))}
@@ -101,7 +101,7 @@ export function MyCardLauncherClient({ locale }: { locale: AppLocale }) {
             <Button asChild variant="outline" className="w-full">
               <Link href="/card/recover">
                 <KeyRound className="h-4 w-4" />
-                <span>{isAr ? "استرجاع بطاقة أخرى" : "Recover Another Card"}</span>
+                <span>{isAr ? "افتح كارت تاني" : "Recover Another Card"}</span>
               </Link>
             </Button>
           </div>

@@ -8,8 +8,8 @@ export default function manifest(): MetadataRoute.Manifest {
     description: BRAND_CONFIG.descriptionAr,
     start_url: "/",
     display: "standalone",
-    background_color: "#F8F9FB",
-    theme_color: "#123E5C",
+    background_color: "#F7F7FA",
+    theme_color: "#6555DC",
     icons: [
       {
         src: "/brand/apple-touch-icon.png",

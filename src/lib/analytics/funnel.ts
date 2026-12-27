@@ -9,6 +9,8 @@ export const FUNNEL_EVENT_NAMES = [
   "card_design_started",
   "card_design_completed",
   "pricing_viewed",
+  "offer_impression",
+  "offer_cta_clicked",
   "checkout_started",
   "merchant_application_submitted",
   "payment_instructions_viewed",

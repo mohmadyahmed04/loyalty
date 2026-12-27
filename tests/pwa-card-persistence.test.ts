@@ -42,8 +42,8 @@ describe("Recall Customer Card PWA & Persistent Launch Fix", () => {
     const src = fs.readFileSync(clientPath, "utf8");
 
     expect(src).toContain("recall_saved_cards_v1");
-    expect(src).toContain("احفظ بطاقتك على الموبايل");
-    expect(src).toContain("خلي بطاقتك معاك وافتحها بسهولة في كل زيارة.");
+    expect(src).toContain("احفظ كارتك على الموبايل");
+    expect(src).toContain("ورّي الكود للكاشير في كل زيارة عشان تتحسبلك.");
     expect(src).toContain('platformHint === "in_app"');
     expect(src).toContain('platformHint === "ios"');
     expect(src).toContain("networkOffline");

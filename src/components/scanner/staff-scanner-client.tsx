@@ -23,6 +23,10 @@ import {
   Sparkles,
 } from "lucide-react";
 import type { AppLocale } from "@/config/brand";
+import {
+  formatLocalizedLedgerEntryType,
+  formatLocalizedRewardText,
+} from "@/lib/loyalty/localization";
 import { MobileBottomNav } from "@/components/dashboard/mobile-bottom-nav";
 import {
   createStaffRecoveryCodeAction,
@@ -37,6 +41,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Badge, Card } from "@/components/ui/card";
 import { Input, Label } from "@/components/ui/input";
+import { CelebrationBurst } from "@/components/ui/feedback";
 import { formatDateTime } from "@/lib/utils";
 
 interface StaffScannerClientProps {
@@ -96,6 +101,8 @@ export function StaffScannerClient({
   } | null>(null);
   const [visitIdempotencyKey, setVisitIdempotencyKey] = React.useState<string>("");
   const [visitConfirmedInScan, setVisitConfirmedInScan] = React.useState(false);
+  const [rewardUnlockedNow, setRewardUnlockedNow] = React.useState(false);
+  const [showManualOverride, setShowManualOverride] = React.useState(false);
 
   const scanLockRef = React.useRef(false);
   const visitSubmitLockRef = React.useRef(false);
@@ -106,10 +113,25 @@ export function StaffScannerClient({
     setResolved(payload);
     setVisitIdempotencyKey(`visit:${payload.loyalty_account_id}:${crypto.randomUUID()}`);
     setVisitConfirmedInScan(false);
+    setShowManualOverride(false);
     setReissuedLink(null);
     setStaffRecoveryCode(null);
     redeemIdempotencyMapRef.current.clear();
   }, []);
+
+  function resetToNextCustomer() {
+    scanLockRef.current = false;
+    setResolved(null);
+    setVisitIdempotencyKey("");
+    setVisitConfirmedInScan(false);
+    setShowManualOverride(false);
+    setPurchaseAmount("");
+    setStampsOverride("");
+    setReissuedLink(null);
+    setStaffRecoveryCode(null);
+    setActionSuccess(null);
+    setActionError(null);
+  }
 
   const stopCamera = React.useCallback(() => {
     controlsRef.current?.stop();
@@ -266,21 +288,23 @@ export function StaffScannerClient({
         setResolved(refreshed.data);
       }
 
+      const isPts = resolved.rules.program_type === "POINTS";
       setVisitConfirmedInScan(true);
+      setRewardUnlockedNow(res.result.rewards_earned_count > 0);
       setPurchaseAmount("");
       setStampsOverride("");
       setActionSuccess(
         res.result.idempotent_replay
           ? isAr
-            ? "تم تسجيل هذه الزيارة مسبقاً بالفعل (منع التكرار)."
-            : "This scan visit was already recorded (duplicate prevented)."
+            ? "الزيارة دي اتحسبت قبل كده بالفعل."
+            : "This scan was already recorded."
           : res.result.rewards_earned_count > 0
             ? isAr
-              ? `تم تسجيل الزيارة (+${res.result.stamps_added} ختم)! اكتملت البطاقة وفتحت ${res.result.rewards_earned_count} مكافأة جديدة.`
-              : `Visit recorded (+${res.result.stamps_added} stamp)! Customer unlocked ${res.result.rewards_earned_count} new reward(s).`
+              ? `الزيارة اتحسبت بنجاح! (+${res.result.stamps_added} ${isPts ? "نقطة" : "زيارة"}) — ومبروك، هديته بقت جاهزة 🎁`
+              : `Visit recorded! (+${res.result.stamps_added} ${isPts ? "pt" : "visit"}) — reward unlocked 🎁`
             : isAr
-              ? `تمت إضافة +${res.result.stamps_added} ختم. الرصيد الحالي ${res.result.current_stamps} / ${res.result.required_stamps}.`
-              : `Added +${res.result.stamps_added} stamp(s). New balance: ${res.result.current_stamps} / ${res.result.required_stamps}.`,
+              ? `الزيارة اتحسبت بنجاح! ${isPts ? `(+${res.result.stamps_added} نقطة)` : ""} الرصيد دلوقتي ${res.result.current_stamps} من ${res.result.required_stamps}.`
+              : `Visit recorded! Balance: ${res.result.current_stamps} / ${res.result.required_stamps}.`,
       );
     } finally {
       visitSubmitLockRef.current = false;
@@ -326,10 +350,12 @@ export function StaffScannerClient({
         setResolved(refreshed.data);
       }
 
+      const localizedTitle = formatLocalizedRewardText(res.result.reward_title, locale);
+      const isPts = resolved.rules.program_type === "POINTS";
       setActionSuccess(
         isAr
-          ? `تم استبدال المكافأة: ${res.result.reward_title} (الرصيد المتبقي ${res.result.current_stamps} ختم)`
-          : `Reward redeemed: ${res.result.reward_title} (Remaining balance: ${res.result.current_stamps})`,
+          ? `تمام! الهدية اتسلّمت: ${localizedTitle} (الباقي ${res.result.current_stamps} ${isPts ? "نقطة" : "زيارة"})`
+          : `Reward claimed: ${localizedTitle} (Remaining balance: ${res.result.current_stamps})`,
       );
     } finally {
       redeemSubmitLockRef.current.delete(rewardId);
@@ -381,27 +407,37 @@ export function StaffScannerClient({
     }
   }
 
+  const isPointsProgram = resolved?.rules.program_type === "POINTS";
+  const isPointsPerPurchase =
+    isPointsProgram && resolved?.rules.points_earning_mode !== "FIXED_PER_VISIT";
+  const parsedAmountNum = purchaseAmount.trim() ? Number(purchaseAmount) : 0;
+  const expectedPointsPreview =
+    isPointsPerPurchase && parsedAmountNum > 0 && resolved
+      ? Math.floor(parsedAmountNum / Math.max(1, resolved.rules.egp_per_point ?? 10)) *
+        Math.max(1, resolved.rules.points_per_unit ?? 1)
+      : 0;
+
   return (
-    <div className="min-h-dvh bg-[#F8F9FB]">
+    <div className="min-h-dvh bg-[#F7F7FA]">
       {/* Mobile-first Scanner Header */}
-      <header className="sticky top-0 z-20 border-b border-[#E2E8F0] bg-white/95 backdrop-blur-sm px-4 py-3">
+      <header className="sticky top-0 z-20 border-b border-[#E5E7EF] bg-white/95 backdrop-blur-sm px-4 py-3">
         <div className="mx-auto flex max-w-3xl items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             {role === "OWNER" && (
               <Link
                 href="/merchant"
                 aria-label={isAr ? "رجوع" : "Back"}
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#E2E8F0] bg-[#F8F9FB] text-[#123E5C]"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#E5E7EF] bg-[#F7F7FA] text-[#6555DC]"
               >
                 {isAr ? <ArrowRight className="h-4 w-4" /> : <ArrowLeft className="h-4 w-4" />}
               </Link>
             )}
             <div className="min-w-0">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#123E5C] truncate">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#6555DC] truncate">
                 {organizationName}
               </p>
-              <h1 className="text-base font-bold text-[#142431]">
-                {isAr ? "ماسح الكاشير" : "Staff Scanner"}
+              <h1 className="text-base font-bold text-[#171D2B]">
+                {isAr ? "امسح كود الزبون" : "Scan Customer Code"}
               </h1>
             </div>
           </div>
@@ -410,14 +446,14 @@ export function StaffScannerClient({
             <Button asChild variant="outline" size="sm">
               <Link href="/merchant/scanner/history">
                 <History className="h-4 w-4" />
-                <span className="hidden sm:inline">{isAr ? "السجل" : "History"}</span>
+                <span className="hidden sm:inline">{isAr ? "سجل الزيارات" : "History"}</span>
               </Link>
             </Button>
             {role === "OWNER" && (
               <Button asChild variant="ghost" size="sm" className="hidden sm:inline-flex">
                 <Link href="/merchant">
                   <LayoutDashboard className="h-4 w-4" />
-                  <span>{isAr ? "لوحة التاجر" : "Portal"}</span>
+                  <span>{isAr ? "الرئيسية" : "Home"}</span>
                 </Link>
               </Button>
             )}
@@ -445,30 +481,70 @@ export function StaffScannerClient({
         )}
 
         {actionError && (
-          <div className="rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-xs font-medium text-rose-700 flex items-start gap-2">
-            <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
-            <span>{actionError}</span>
+          <div
+            role="alert"
+            className="rounded-[var(--radius-md)] border border-[var(--destructive)]/30 bg-[var(--destructive-bg)] p-3.5 text-xs font-medium text-[var(--destructive)] flex flex-wrap items-center justify-between gap-2 animate-recall-fade-up"
+          >
+            <div className="flex items-start gap-2 min-w-0">
+              <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+              <span>{actionError}</span>
+            </div>
+            {!resolved && !cameraActive && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setActionError(null);
+                  void startCamera();
+                }}
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                <span>{isAr ? "جرّب تاني" : "Try Again"}</span>
+              </Button>
+            )}
           </div>
         )}
 
         {actionSuccess && (
-          <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 text-xs font-semibold text-emerald-900 flex items-start gap-2">
-            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 mt-0.5" />
-            <span>{actionSuccess}</span>
+          <div
+            role="status"
+            aria-live="polite"
+            className="relative overflow-hidden rounded-[var(--radius-md)] border border-[var(--accent-mint)]/55 bg-[var(--success-bg)] p-3.5 text-xs font-semibold text-[var(--success)] flex flex-wrap items-center justify-between gap-2.5 animate-recall-pop"
+          >
+            <CelebrationBurst active={rewardUnlockedNow} />
+            <div className="flex items-start gap-2 min-w-0 relative z-10">
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-[var(--success)] mt-0.5" />
+              <span>{actionSuccess}</span>
+            </div>
+            {resolved && (
+              <Button
+                type="button"
+                size="sm"
+                variant="primary"
+                className="relative z-10"
+                onClick={() => {
+                  setRewardUnlockedNow(false);
+                  resetToNextCustomer();
+                }}
+              >
+                {isAr ? "امسح الزبون الجاي" : "Scan Next Customer"}
+              </Button>
+            )}
           </div>
         )}
 
         {/* Active Customer Account Card */}
         {resolved ? (
-          <Card className="p-5 sm:p-6 space-y-5 border-indigo-200">
+          <Card className="p-5 sm:p-6 space-y-5 border-[#123E5C]/25">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <p className="text-xs font-medium text-indigo-600">{resolved.program_name}</p>
-                <h2 className="text-xl font-bold text-slate-900">
+                <p className="text-xs font-semibold text-[#123E5C]">{resolved.program_name}</p>
+                <h2 className="text-xl font-bold text-[#142431]">
                   {resolved.customer.first_name} {resolved.customer.last_name || ""}
                 </h2>
                 <div className="mt-1 flex flex-wrap items-center gap-2">
-                  <p className="text-xs text-slate-500 font-mono" dir="ltr">
+                  <p className="text-xs text-[#526575] font-mono" dir="ltr">
                     {resolved.customer.phone_masked}
                   </p>
                   {resolved.card_code && (
@@ -482,16 +558,7 @@ export function StaffScannerClient({
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() => {
-                  scanLockRef.current = false;
-                  setResolved(null);
-                  setVisitIdempotencyKey("");
-                  setVisitConfirmedInScan(false);
-                  setReissuedLink(null);
-                  setStaffRecoveryCode(null);
-                  setActionSuccess(null);
-                  setActionError(null);
-                }}
+                onClick={resetToNextCustomer}
               >
                 {isAr ? "مسح عميل آخر" : "Scan Next"}
               </Button>
@@ -501,46 +568,103 @@ export function StaffScannerClient({
               <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
                 {isAr
                   ? "الاشتراك غير نشط حالياً. تسجيل الزيارات الجديدة متوقف بينما تظل البطاقة والمكافآت المكتسبة محفوظة."
-                  : "Subscription inactive. Ordinary stamp earning is paused, while existing balances and earned rewards remain preserved."}
+                  : "Subscription inactive. Ordinary earning is paused, while existing balances and earned rewards remain preserved."}
               </div>
             )}
 
             {/* Balance Readout */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div className="rounded-xl bg-zinc-50 border border-zinc-200 p-3 text-center">
-                <p className="text-[11px] text-slate-500">{isAr ? "الأختام الحالية" : "Current Stamps"}</p>
-                <p className="mt-0.5 text-xl font-bold text-slate-900">
+              <div className="rounded-xl bg-[#F8F9FB] border border-[#E2E8F0] p-3 text-center">
+                <p className="text-[11px] text-[#526575]">
+                  {isPointsProgram
+                    ? isAr
+                      ? "النقاط الحالية"
+                      : "Current Points"
+                    : isAr
+                      ? "الأختام الحالية"
+                      : "Current Stamps"}
+                </p>
+                <p className="mt-0.5 text-xl font-bold text-[#142431] tabular-nums">
                   {resolved.account.current_stamps} / {resolved.rules.required_stamps}
                 </p>
               </div>
-              <div className="rounded-xl bg-zinc-50 border border-zinc-200 p-3 text-center">
-                <p className="text-[11px] text-slate-500">{isAr ? "المتبقي للمكافأة" : "Remaining"}</p>
-                <p className="mt-0.5 text-xl font-bold text-indigo-600">
+              <div className="rounded-xl bg-[#F8F9FB] border border-[#E2E8F0] p-3 text-center">
+                <p className="text-[11px] text-[#526575]">{isAr ? "المتبقي للمكافأة" : "Remaining"}</p>
+                <p className="mt-0.5 text-xl font-bold text-[#123E5C] tabular-nums">
                   {Math.max(0, resolved.rules.required_stamps - resolved.account.current_stamps)}
                 </p>
               </div>
-              <div className="rounded-xl bg-zinc-50 border border-zinc-200 p-3 text-center">
-                <p className="text-[11px] text-slate-500">{isAr ? "مكافآت متاحة" : "Rewards Ready"}</p>
-                <p className="mt-0.5 text-xl font-bold text-emerald-600">
+              <div className="rounded-xl bg-[#F8F9FB] border border-[#E2E8F0] p-3 text-center">
+                <p className="text-[11px] text-[#526575]">{isAr ? "مكافآت متاحة" : "Rewards Ready"}</p>
+                <p className="mt-0.5 text-xl font-bold text-[#16805D] tabular-nums">
                   {resolved.available_rewards.length}
                 </p>
               </div>
-              <div className="rounded-xl bg-zinc-50 border border-zinc-200 p-3 text-center">
-                <p className="text-[11px] text-slate-500">{isAr ? "إجمالي الزيارات" : "Total Visits"}</p>
-                <p className="mt-0.5 text-xl font-bold text-slate-900">
+              <div className="rounded-xl bg-[#F8F9FB] border border-[#E2E8F0] p-3 text-center">
+                <p className="text-[11px] text-[#526575]">{isAr ? "إجمالي الزيارات" : "Total Visits"}</p>
+                <p className="mt-0.5 text-xl font-bold text-[#142431] tabular-nums">
                   {resolved.account.total_visits}
                 </p>
               </div>
             </div>
 
-            {/* Record Visit Action */}
-            <div className="rounded-2xl border border-zinc-200 bg-zinc-50/70 p-4 space-y-3">
+            {/* Elevated Available Rewards Redemption (shown first when eligible) */}
+            {resolved.available_rewards.length > 0 && (
+              <div className="rounded-2xl border border-[#E4AD45]/55 bg-[#E4AD45]/12 p-4 space-y-2.5">
+                <h3 className="text-sm font-bold text-[#142431] flex items-center gap-2">
+                  <Gift className="h-4 w-4 text-[#B7791F]" />
+                  <span>{isAr ? "مكافآت جاهزة للاستبدال الآن" : "Rewards Ready to Redeem"}</span>
+                </h3>
+                <div className="space-y-2">
+                  {resolved.available_rewards.map((rw) => (
+                    <div
+                      key={rw.id}
+                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-[#E4AD45]/40 bg-white p-3.5"
+                    >
+                      <div>
+                        <p className="text-xs font-bold text-[#142431] flex items-center gap-1.5">
+                          <Sparkles className="h-3.5 w-3.5 text-[#B7791F]" />
+                          {formatLocalizedRewardText(rw.reward_title, locale)}
+                        </p>
+                        <p className="text-[11px] text-[#526575] mt-0.5">{rw.reward_description}</p>
+                        {rw.stamps_cost && rw.stamps_cost > 0 ? (
+                          <p className="text-[10px] text-[#16805D] mt-0.5">
+                            {isAr
+                              ? `يخصم ${rw.stamps_cost} ${isPointsProgram ? "نقطة" : "ختم"} من الرصيد الحالي`
+                              : `Deducts ${rw.stamps_cost} ${isPointsProgram ? "pts" : "stamps"}`}
+                          </p>
+                        ) : null}
+                      </div>
+                      <Button
+                        type="button"
+                        variant="gold"
+                        size="lg"
+                        className="font-bold"
+                        onClick={() => handleRedeemReward(rw.id)}
+                        disabled={processingAction}
+                      >
+                        {isAr ? "استبدال المكافأة" : "Redeem Reward"}
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Primary Earning Action (Visits or Points) */}
+            <div className="rounded-2xl border border-[#E2E8F0] bg-[#F8F9FB] p-4 space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <h3 className="text-sm font-semibold text-slate-900">
-                  {isAr ? "تسجيل زيارة مؤهلة" : "Record Qualifying Visit"}
+                <h3 className="text-sm font-bold text-[#142431]">
+                  {isPointsProgram
+                    ? isAr
+                      ? "إضافة نقاط للعميل"
+                      : "Add Points"
+                    : isAr
+                      ? "تسجيل زيارة للعميل"
+                      : "Record Visit"}
                 </h3>
                 {resolved.rules.visit_cooldown_minutes && resolved.rules.visit_cooldown_minutes > 0 ? (
-                  <span className="text-[11px] text-slate-500">
+                  <span className="text-[11px] text-[#526575]">
                     {isAr
                       ? `فاصل زمني: ${resolved.rules.visit_cooldown_minutes} دقيقة`
                       : `Cooldown: ${resolved.rules.visit_cooldown_minutes}m`}
@@ -548,15 +672,13 @@ export function StaffScannerClient({
                 ) : null}
               </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                {(resolved.rules.program_type === "POINTS" &&
-                  resolved.rules.points_earning_mode !== "FIXED_PER_VISIT") ||
+              <div className="space-y-3">
+                {isPointsPerPurchase ||
                 (resolved.rules.minimum_purchase_amount &&
                   resolved.rules.minimum_purchase_amount > 0) ? (
-                  <div className="space-y-1">
+                  <div className="space-y-1.5">
                     <Label>
-                      {resolved.rules.program_type === "POINTS" &&
-                      resolved.rules.points_earning_mode !== "FIXED_PER_VISIT"
+                      {isPointsPerPurchase
                         ? isAr
                           ? `قيمة الفاتورة بالجنيه (${resolved.rules.points_per_unit ?? 1} نقطة لكل ${resolved.rules.egp_per_point ?? 10} ج.م)`
                           : `Purchase Amount EGP (${resolved.rules.points_per_unit ?? 1} pt / ${resolved.rules.egp_per_point ?? 10} EGP)`
@@ -566,8 +688,11 @@ export function StaffScannerClient({
                     </Label>
                     <Input
                       type="number"
+                      inputMode="decimal"
+                      dir="ltr"
                       min={0}
                       step="0.01"
+                      className="h-12 text-lg font-bold tabular-nums"
                       value={purchaseAmount}
                       onChange={(e) => setPurchaseAmount(e.target.value)}
                       placeholder={
@@ -576,20 +701,45 @@ export function StaffScannerClient({
                           : "100"
                       }
                     />
+                    {isPointsPerPurchase && expectedPointsPreview > 0 && (
+                      <p className="text-xs font-semibold text-[#123E5C]">
+                        {isAr
+                          ? `المتوقع إضافته: +${expectedPointsPreview} نقطة (يُؤكد من النظام)`
+                          : `Expected to add: +${expectedPointsPreview} pts (verified on submit)`}
+                      </p>
+                    )}
                   </div>
                 ) : null}
 
                 {role === "OWNER" && (
-                  <div className="space-y-1">
-                    <Label>{isAr ? "تعديل عدد الأختام (اختياري)" : "Stamp Override (Owner only)"}</Label>
-                    <Input
-                      type="number"
-                      min={1}
-                      max={10}
-                      value={stampsOverride}
-                      onChange={(e) => setStampsOverride(e.target.value)}
-                      placeholder={`${resolved.rules.stamps_per_visit} (default)`}
-                    />
+                  <div>
+                    <button
+                      type="button"
+                      onClick={() => setShowManualOverride((v) => !v)}
+                      className="text-xs font-semibold text-[#526575] underline hover:text-[#123E5C] cursor-pointer"
+                    >
+                      {showManualOverride
+                        ? isAr
+                          ? "إخفاء التعديل اليدوي"
+                          : "Hide manual override"
+                        : isAr
+                          ? "تعديل يدوي للعدد (للمالك فقط)"
+                          : "Manual override (Owner only)"}
+                    </button>
+                    {showManualOverride && (
+                      <div className="mt-2 space-y-1">
+                        <Label>{isAr ? "تعديل عدد الأختام/النقاط (اختياري)" : "Override amount (Owner only)"}</Label>
+                        <Input
+                          type="number"
+                          inputMode="numeric"
+                          min={1}
+                          max={10}
+                          value={stampsOverride}
+                          onChange={(e) => setStampsOverride(e.target.value)}
+                          placeholder={`${resolved.rules.stamps_per_visit} (default)`}
+                        />
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -599,7 +749,7 @@ export function StaffScannerClient({
                   type="button"
                   variant="primary"
                   size="lg"
-                  className="flex-1"
+                  className="flex-1 font-bold"
                   onClick={handleRecordVisit}
                   disabled={processingAction || visitConfirmedInScan || !resolved.subscription_operational}
                 >
@@ -611,11 +761,23 @@ export function StaffScannerClient({
                   <span>
                     {visitConfirmedInScan
                       ? isAr
-                        ? "تم تأكيد الزيارة لهذه القراءة"
-                        : "Visit Confirmed"
-                      : isAr
-                        ? `تأكيد الزيارة (+${stampsOverride || resolved.rules.stamps_per_visit} ختم)`
-                        : `Confirm Visit (+${stampsOverride || resolved.rules.stamps_per_visit} stamp${Number(stampsOverride || resolved.rules.stamps_per_visit) === 1 ? "" : "s"})`}
+                        ? "تم التأكيد بنجاح"
+                        : "Transaction Confirmed"
+                      : isPointsPerPurchase
+                        ? isAr
+                          ? expectedPointsPreview > 0
+                            ? `إضافة نقاط (+${expectedPointsPreview})`
+                            : "إضافة نقاط"
+                          : expectedPointsPreview > 0
+                            ? `Add Points (+${expectedPointsPreview})`
+                            : "Add Points"
+                        : isPointsProgram
+                          ? isAr
+                            ? `إضافة نقاط (+${stampsOverride || resolved.rules.points_per_unit || 1})`
+                            : `Add Points (+${stampsOverride || resolved.rules.points_per_unit || 1})`
+                          : isAr
+                            ? `سجل زيارة (+${stampsOverride || resolved.rules.stamps_per_visit})`
+                            : `Record Visit (+${stampsOverride || resolved.rules.stamps_per_visit})`}
                   </span>
                 </Button>
                 {visitConfirmedInScan && (
@@ -627,58 +789,20 @@ export function StaffScannerClient({
                     disabled={processingAction}
                   >
                     <RefreshCw className="h-4 w-4" />
-                    <span>{isAr ? "زيارة جديدة" : "New Visit"}</span>
+                    <span>{isAr ? "عملية جديدة" : "New Action"}</span>
                   </Button>
                 )}
               </div>
             </div>
 
-            {/* Available Rewards Redemption */}
-            <div className="space-y-2.5">
-              <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
-                <Gift className="h-4 w-4 text-emerald-600" />
-                <span>{isAr ? "استبدال المكافآت المتاحة" : "Available Rewards"}</span>
-              </h3>
-
-              {resolved.available_rewards.length === 0 ? (
-                <p className="text-xs text-slate-500">
+            {resolved.available_rewards.length === 0 && (
+              <div className="rounded-xl border border-[#E2E8F0] bg-white px-4 py-3 text-xs text-[#526575] flex items-center gap-2">
+                <Gift className="h-4 w-4 text-[#8196A5] shrink-0" />
+                <span>
                   {isAr ? "لا توجد مكافآت متاحة للاستبدال حالياً." : "No unredeemed rewards yet."}
-                </p>
-              ) : (
-                <div className="space-y-2">
-                  {resolved.available_rewards.map((rw) => (
-                    <div
-                      key={rw.id}
-                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5"
-                    >
-                      <div>
-                        <p className="text-xs font-bold text-emerald-900 flex items-center gap-1.5">
-                          <Sparkles className="h-3.5 w-3.5" />
-                          {rw.reward_title}
-                        </p>
-                        <p className="text-[11px] text-emerald-800 mt-0.5">{rw.reward_description}</p>
-                        {rw.stamps_cost && rw.stamps_cost > 0 ? (
-                          <p className="text-[10px] text-emerald-700 mt-0.5">
-                            {isAr
-                              ? `يخصم ${rw.stamps_cost} ختم من الرصيد الحالي مع بقاء سجل الزيارات`
-                              : `Deducts ${rw.stamps_cost} stamps while keeping lifetime visits`}
-                          </p>
-                        ) : null}
-                      </div>
-                      <Button
-                        type="button"
-                        variant="default"
-                        size="sm"
-                        onClick={() => handleRedeemReward(rw.id)}
-                        disabled={processingAction}
-                      >
-                        {isAr ? "تأكيد الاستبدال" : "Redeem Now"}
-                      </Button>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
+                </span>
+              </div>
+            )}
 
             {/* Staff-Assisted Card Recovery & Link Rotation */}
             <div className="border-t border-zinc-200 pt-4 space-y-2.5">
@@ -724,7 +848,7 @@ export function StaffScannerClient({
                 </div>
               )}
               {reissuedLink && (
-                <div className="rounded-lg border border-indigo-200 bg-indigo-50 p-2.5 text-[11px] text-indigo-950 font-mono break-all">
+                <div className="rounded-lg border border-[#123E5C]/25 bg-[#123E5C]/5 p-2.5 text-[11px] text-[#142431] font-mono break-all">
                   {reissuedLink}
                 </div>
               )}
@@ -733,14 +857,16 @@ export function StaffScannerClient({
             {/* Recent Ledger */}
             {resolved.recent_ledger.length > 0 && (
               <div className="border-t border-zinc-200 pt-4">
-                <h3 className="text-xs font-semibold text-slate-700 mb-2">
+                <h3 className="text-xs font-semibold text-[#142431] mb-2">
                   {isAr ? "آخر المعاملات" : "Recent Account Ledger"}
                 </h3>
                 <div className="divide-y divide-zinc-100">
                   {resolved.recent_ledger.slice(0, 5).map((item) => (
                     <div key={item.id} className="flex items-center justify-between py-2 text-xs">
-                      <span className="font-medium text-slate-700">{item.entry_type}</span>
-                      <span className="text-slate-500">
+                      <span className="font-medium text-[#142431]">
+                        {formatLocalizedLedgerEntryType(item.entry_type, locale, isPointsProgram)}
+                      </span>
+                      <span className="text-[#526575] tabular-nums">
                         {item.stamps_delta !== 0
                           ? `${item.stamps_delta > 0 ? "+" : ""}${item.stamps_delta} • `
                           : ""}
@@ -758,24 +884,24 @@ export function StaffScannerClient({
             <Card className="p-5 space-y-4">
               <div className="flex items-center justify-between">
                 <div>
-                  <h2 className="text-sm font-semibold text-slate-900">
-                    {isAr ? "مسح رمز QR للعميل" : "Scan Customer QR Code"}
+                  <h2 className="text-sm font-semibold text-[#171D2B]">
+                    {isAr ? "امسح كود الزبون" : "Scan Customer Code"}
                   </h2>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-[#5C6378]">
                     {isAr
-                      ? "وجّه الكاميرا نحو رمز بطاقة العميل."
-                      : "Point your device camera at the customer's digital card QR."}
+                      ? "وجّه الكاميرا على كود كارت الزبون عشان تحسب زيارته."
+                      : "Point the camera at the customer's card QR code."}
                   </p>
                 </div>
                 {cameraActive ? (
                   <Button type="button" variant="outline" size="sm" onClick={stopCamera}>
                     <CameraOff className="h-4 w-4" />
-                    <span>{isAr ? "إيقاف" : "Stop"}</span>
+                    <span>{isAr ? "وقف الكاميرا" : "Stop"}</span>
                   </Button>
                 ) : (
                   <Button type="button" variant="primary" size="sm" onClick={startCamera}>
                     <Camera className="h-4 w-4" />
-                    <span>{isAr ? "تشغيل الكاميرا" : "Start Camera"}</span>
+                    <span>{isAr ? "افتح الكاميرا" : "Start Camera"}</span>
                   </Button>
                 )}
               </div>
@@ -796,9 +922,18 @@ export function StaffScannerClient({
                 {cameraActive && (
                   <>
                     <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-                      <div className="h-48 w-48 rounded-2xl border-2 border-[#E4AD45] shadow-[0_0_0_9999px_rgba(15,23,42,0.45)]" />
-                      <span className="mt-4 rounded-full bg-slate-950/80 px-3.5 py-1 text-xs font-semibold text-white">
-                        {isAr ? "وجّه الكاميرا لكود العميل" : "Point camera at customer QR code"}
+                      <div className="relative h-56 w-56 rounded-[var(--radius-xl)] border-2 border-[var(--brand-lavender)] shadow-[0_0_0_9999px_rgba(23,29,43,0.52)] overflow-hidden">
+                        {/* Expressive scanning line */}
+                        <div className="animate-recall-scan-line absolute inset-x-3 top-0 h-0.5 rounded-full bg-[var(--accent-mint)] shadow-[0_0_12px_var(--accent-mint)]" />
+                      </div>
+                      <span className="mt-4 rounded-full bg-[var(--brand-ink)]/85 px-4 py-1.5 text-xs font-semibold text-white">
+                        {resolving
+                          ? isAr
+                            ? "بنقرأ الكود..."
+                            : "Reading code..."
+                          : isAr
+                            ? "جاهز للمسح."
+                            : "Ready to scan."}
                       </span>
                     </div>
                     {torchSupported && (
@@ -806,10 +941,10 @@ export function StaffScannerClient({
                         type="button"
                         onClick={toggleTorch}
                         aria-label={isAr ? "تشغيل الفلاش" : "Toggle flashlight"}
-                        className={`absolute top-3 end-3 flex h-10 w-10 items-center justify-center rounded-full border transition-colors ${
+                        className={`absolute top-3 end-3 flex h-11 w-11 items-center justify-center rounded-full border transition-colors cursor-pointer ${
                           torchOn
-                            ? "border-[#E4AD45] bg-[#E4AD45] text-[#142431]"
-                            : "border-white/30 bg-slate-900/70 text-white"
+                            ? "border-[var(--accent-sunshine)] bg-[var(--accent-sunshine)] text-[var(--brand-ink)]"
+                            : "border-white/30 bg-[var(--brand-ink)]/75 text-white"
                         }`}
                       >
                         <Flashlight className="h-4 w-4" />

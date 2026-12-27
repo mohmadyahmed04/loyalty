@@ -74,13 +74,13 @@ export default async function MerchantVisitsPage({
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-          {isAr ? "سجل الزيارات والمعاملات" : "Visits & Transaction Ledger"}
+        <h1 className="text-2xl font-bold tracking-tight text-[#171D2B]">
+          {isAr ? "سجل الزيارات" : "Visit History"}
         </h1>
-        <p className="text-sm text-slate-500">
+        <p className="text-sm text-[#5C6378]">
           {isAr
-            ? "متابعة جميع الأختام والمكافآت حسب الفرع والموظف ونوع المعاملة."
-            : "Audit every stamp, cycle reset, and reward redemption across branches and staff."}
+            ? "تابع كل زيارة وهدية اتسجلت في محلك حسب الفرع والكاشير."
+            : "Review every visit and reward recorded across branches and cashiers."}
         </p>
       </div>
 

@@ -80,21 +80,21 @@ export function CardRecoveryClient({
   return (
     <Card className="p-6 space-y-5">
       <div className="space-y-1">
-        <div className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 mb-2">
+        <div className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[#6555DC]/10 text-[#6555DC] mb-2">
           <ShieldCheck className="h-5 w-5" />
         </div>
-        <h1 className="text-xl font-bold text-slate-900">
-          {isAr ? "استرجاع بطاقة الولاء الخاصة بك" : "Recover Your Loyalty Card"}
+        <h1 className="text-xl font-bold text-[#171D2B]">
+          {isAr ? "افتح كارتك تاني" : "Recover Your Rewards Card"}
         </h1>
-        <p className="text-xs text-slate-600">
+        <p className="text-xs text-[#5C6378]">
           {isAr
-            ? "لأمان بياناتك، لا يمكن عرض البطاقة برقم الموبايل فقط. استخدم الرمز السري (PIN) أو رمز الاسترجاع من الكاشير."
+            ? "عشان نحافظ على أمان كارتك، افتحه برقم موبايلك مع الرقم السري أو بكود سريع من الكاشير."
             : "For your privacy, cards cannot be opened with a phone number alone. Verify with your PIN or a one-time staff recovery code."}
         </p>
       </div>
 
       {error && (
-        <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-medium text-rose-700">
+        <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-medium text-rose-700">
           {error}
         </div>
       )}
@@ -131,8 +131,17 @@ export function CardRecoveryClient({
           <Label htmlFor="recover-phone">{isAr ? "رقم الموبايل المسجل" : "Registered Phone"}</Label>
           <Input
             id="recover-phone"
+            type="tel"
+            inputMode="tel"
+            autoComplete="tel"
             value={phone}
-            onChange={(e) => setPhone(e.target.value)}
+            onChange={(e) =>
+              setPhone(
+                e.target.value
+                  .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+                  .replace(/[\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0)),
+              )
+            }
             placeholder="01012345678"
             dir="ltr"
             required
@@ -143,26 +152,26 @@ export function CardRecoveryClient({
           <button
             type="button"
             onClick={() => setMethod("pin")}
-            className={`flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+            className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition cursor-pointer ${
               method === "pin"
-                ? "border-slate-900 bg-slate-900 text-white"
-                : "border-zinc-200 bg-white text-slate-700 hover:bg-zinc-50"
+                ? "border-[#6555DC] bg-[#6555DC] text-white"
+                : "border-[#E5E7EF] bg-white text-[#171D2B] hover:bg-[#F7F7FA]"
             }`}
           >
             <KeyRound className="h-3.5 w-3.5" />
-            <span>{isAr ? "الرمز السري (PIN)" : "Personal PIN"}</span>
+            <span>{isAr ? "الرقم السري (PIN)" : "Personal PIN"}</span>
           </button>
           <button
             type="button"
             onClick={() => setMethod("code")}
-            className={`flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+            className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition cursor-pointer ${
               method === "code"
-                ? "border-slate-900 bg-slate-900 text-white"
-                : "border-zinc-200 bg-white text-slate-700 hover:bg-zinc-50"
+                ? "border-[#6555DC] bg-[#6555DC] text-white"
+                : "border-[#E5E7EF] bg-white text-[#171D2B] hover:bg-[#F7F7FA]"
             }`}
           >
             <Smartphone className="h-3.5 w-3.5" />
-            <span>{isAr ? "رمز الكاشير" : "Staff Recovery Code"}</span>
+            <span>{isAr ? "كود من الكاشير" : "Staff Recovery Code"}</span>
           </button>
         </div>
 
@@ -176,7 +185,15 @@ export function CardRecoveryClient({
               type="password"
               inputMode="numeric"
               value={pin}
-              onChange={(e) => setPin(e.target.value)}
+              onChange={(e) =>
+                setPin(
+                  e.target.value
+                    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+                    .replace(/[\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
+                    .replace(/\D/g, "")
+                    .slice(0, 6),
+                )
+              }
               placeholder="••••"
               dir="ltr"
               required
@@ -208,7 +225,7 @@ export function CardRecoveryClient({
         <div className="border-t border-zinc-100 pt-3 text-center">
           <Link
             href={`/join/${encodeURIComponent(slug)}`}
-            className="text-xs font-medium text-indigo-600 hover:text-indigo-700"
+            className="text-xs font-semibold text-[#123E5C] hover:underline"
           >
             {isAr ? "العودة إلى صفحة البرنامج" : "Back to program page"}
           </Link>

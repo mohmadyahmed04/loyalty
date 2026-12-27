@@ -23,6 +23,7 @@ import {
   formatLocalizedRewardText,
 } from "@/lib/loyalty/localization";
 import { ActivationDashboard } from "@/components/merchant/activation-dashboard";
+import { ConversionOfferBanner } from "@/components/merchant/conversion-offer-banner";
 import { RoiSimulatorLazy } from "@/components/loyalty/roi-simulator-lazy";
 import { Button } from "@/components/ui/button";
 import { Badge, Card } from "@/components/ui/card";
@@ -60,7 +61,9 @@ export default async function MerchantOverviewPage({
   const supabase = await createSupabaseServerClient();
   const orgId = auth.membership.organizationId;
 
-  const nowIso = new Date().toISOString();
+  const nowDate = new Date();
+  const nowMs = nowDate.getTime();
+  const nowIso = nowDate.toISOString();
   const todayStartIso = `${nowIso.slice(0, 10)}T00:00:00.000Z`;
 
   let enrolledInRangeQuery = supabase
@@ -172,44 +175,6 @@ export default async function MerchantOverviewPage({
   const safeAvailableRewards = availableRewardsCount ?? 0;
   const safeRedeemedRewards = rewardsRedeemedCount ?? 0;
 
-  const primaryKpis = [
-    {
-      label: isAr ? "إجمالي العملاء" : "Registered Customers",
-      value: safeTotalCustomers,
-      icon: Users,
-      sub: isAr
-        ? `${safeActiveCustomers} نشط • +${safeEnrolledInRange} في الفترة`
-        : `${safeActiveCustomers} active • +${safeEnrolledInRange} in ${range}`,
-    },
-    {
-      label: isAr ? "زيارات اليوم المؤهلة" : "Qualifying Visits Today",
-      value: safeVisitsToday,
-      icon: CheckCircle2,
-      sub:
-        range === "all"
-          ? isAr
-            ? `الإجمالي ${safeAllVisits}`
-            : `${safeAllVisits} all time`
-          : isAr
-            ? `${safeVisitsInRange} في آخر ${range}`
-            : `${safeVisitsInRange} in ${range}`,
-    },
-    {
-      label: isAr ? "العملاء العائدون" : "Returning Customers",
-      value: safeReturning,
-      icon: Repeat,
-      sub: isAr ? "زيارتان فأكثر" : "2+ confirmed visits",
-    },
-    {
-      label: isAr ? "نشاط المكافآت" : "Reward Activity",
-      value: safeRedeemedRewards,
-      icon: Gift,
-      sub: isAr
-        ? `مستبدلة • ${safeAvailableRewards} جاهزة الآن`
-        : `Redeemed • ${safeAvailableRewards} available`,
-    },
-  ];
-
   const publishedCount = (programs || []).filter((p) => p.status === "PUBLISHED").length;
   const firstProgram = programs?.[0] ?? null;
   const firstOffer = (firstProgram?.draft_offer_config || {}) as {
@@ -221,6 +186,50 @@ export default async function MerchantOverviewPage({
   };
   const isPointsProgram = firstOffer.programType === "POINTS";
   const localizedRewardTitle = formatLocalizedRewardText(firstOffer.rewardTitle, locale);
+
+  const primaryKpis = [
+    {
+      label: isAr ? "عدد المشتركين" : "Members",
+      value: safeTotalCustomers,
+      icon: Users,
+      sub: isAr
+        ? `${safeActiveCustomers} نشط • +${safeEnrolledInRange} جداد`
+        : `${safeActiveCustomers} active • +${safeEnrolledInRange} in ${range}`,
+    },
+    {
+      label: isPointsProgram
+        ? isAr
+          ? "نقاط اتحسبت النهاردة"
+          : "Points Today"
+        : isAr
+          ? "الزيارات المسجلة"
+          : "Visits Today",
+      value: safeVisitsToday,
+      icon: CheckCircle2,
+      sub:
+        range === "all"
+          ? isAr
+            ? `الإجمالي ${safeAllVisits} زيارة`
+            : `${safeAllVisits} all time`
+          : isAr
+            ? `${safeVisitsInRange} في آخر ${range}`
+            : `${safeVisitsInRange} in ${range}`,
+    },
+    {
+      label: isAr ? "زباين بيرجعولك" : "Returning Customers",
+      value: safeReturning,
+      icon: Repeat,
+      sub: isAr ? "زاروك أكتر من مرة" : "2+ visits",
+    },
+    {
+      label: isAr ? "الهدايا اللي اتاخدت" : "Rewards Claimed",
+      value: safeRedeemedRewards,
+      icon: Gift,
+      sub: isAr
+        ? `و ${safeAvailableRewards} هدية جاهزة دلوقتي`
+        : `${safeAvailableRewards} ready to claim`,
+    },
+  ];
 
   // Derive activation milestones directly from already-fetched operational facts (zero extra DB calls)
   const achievedMilestones: AchievedMilestoneRecord[] = [
@@ -251,29 +260,91 @@ export default async function MerchantOverviewPage({
   });
   const guidance = resolveGuidanceForCategory(auth.membership.organization.category);
 
+  const renewalSoon =
+    entitlements.currentPeriodEndsAt &&
+    new Date(entitlements.currentPeriodEndsAt).getTime() - nowMs <= 7 * 86400_000 &&
+    new Date(entitlements.currentPeriodEndsAt).getTime() > nowMs;
+
+  const prioritizedNextAction = !entitlements.operational
+    ? {
+        title: isAr ? "فعّل اشتراكك عشان تشغّل البرنامج" : "Activate your plan to go live",
+        desc: isAr
+          ? "ارفع إيصال InstaPay عشان تبدأ تستقبل زباينك وتحسب زياراتهم."
+          : "Upload your InstaPay receipt to start enrolling customers and counting visits.",
+        href: "/merchant/subscription",
+        cta: isAr ? "فعّل اشتراكك" : "Activate Plan",
+      }
+    : publishedCount === 0
+      ? {
+          title: isAr ? "شغّل برنامج المكافآت" : "Activate your rewards program",
+          desc: isAr
+            ? "شغّل برنامجك عشان يطلعلك كود الاشتراك وتبدأ تجمع أول زباينك."
+            : "Turn on your program to get your customer join QR code.",
+          href: firstProgram ? `/merchant/cards/${firstProgram.id}/editor` : "/merchant/cards/new",
+          cta: isAr ? "شغّل البرنامج" : "Activate Program",
+        }
+      : safeTotalCustomers === 0
+        ? {
+            title: isAr ? "لسه محدش اشترك." : "No customers yet.",
+            desc: isAr
+              ? "شارك الكود مع زباينك وابدأ تجمع أول مشتركين."
+              : "Share your QR code with customers and enroll your first members.",
+            href: "/merchant/qr-studio",
+            cta: isAr ? "اعرض كود الاشتراك" : "Show Join QR",
+          }
+        : renewalSoon
+          ? {
+              title: isAr ? "اشتراكك قرب يخلص — جدّده بدري" : "Renew your plan early",
+              desc: isAr
+                ? "جدّد اشتراكك عشان برنامجك يفضل شغّال ومتوقفش زيارات زباينك."
+                : "Renew early so your program keeps running without interruption.",
+              href: "/merchant/subscription",
+              cta: isAr ? "جدّد الاشتراك" : "Renew Plan",
+            }
+          : {
+              title: isAr ? "اعرف زباينك بيرجعوا تاني ولا لأ" : "See who is coming back",
+              desc: isAr
+                ? "شوف مين قرب ياخد هديته أو امسح كود زبون عشان تحسب زيارته."
+                : "See who is close to their reward or scan a customer code at checkout.",
+              href: "/merchant/analytics",
+              cta: isAr ? "شوف النتائج" : "See Results",
+            };
+
+  const trialDaysLeft =
+    entitlements.status === "TRIAL" && entitlements.currentPeriodEndsAt
+      ? Math.max(
+          0,
+          Math.ceil(
+            (new Date(entitlements.currentPeriodEndsAt).getTime() - nowMs) / 86400_000,
+          ),
+        )
+      : null;
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-            {isAr ? "نظرة عامة — بوابة التاجر" : "Merchant Portal Overview"}
+          <h1 className="text-recall-h1 text-[var(--foreground)]">
+            {isAr ? "خلّي زباينك يرجعولك." : "Give customers a reason to come back."}
           </h1>
-          <p className="text-sm text-slate-500">
+          <p className="text-sm text-[var(--muted-foreground)]">
             {isAr
-              ? `الباقة: ${entitlements.planNameAr} • البرامج (${entitlements.activeProgramsCount}/${entitlements.maxLoyaltyPrograms})`
-              : `Plan: ${entitlements.planName} • Programs (${entitlements.activeProgramsCount}/${entitlements.maxLoyaltyPrograms})`}
+              ? "تابع برنامجك وخلي كل زيارة ليها قيمة."
+              : "Track your program and make every visit count."}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center rounded-xl border border-zinc-200 bg-white p-1 text-xs">
+          <div className="flex items-center rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface)] p-1 text-xs">
             {(["7d", "30d", "90d", "all"] as DateRangeKey[]).map((key) => (
               <Link
                 key={key}
                 href={`/merchant?range=${key}`}
                 prefetch={false}
-                className={`rounded-lg px-3 py-1.5 font-medium transition-colors ${
-                  range === key ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-zinc-100"
+                className={`rounded-[var(--radius-sm)] px-3 py-1.5 font-medium transition-colors ${
+                  range === key
+                    ? "bg-[var(--brand-primary)] text-white"
+                    : "text-[var(--muted-foreground)] hover:bg-[var(--background)]"
                 }`}
               >
                 {key === "all" ? (isAr ? "الكل" : "All") : key}
@@ -281,16 +352,35 @@ export default async function MerchantOverviewPage({
             ))}
           </div>
 
-          {entitlements.canCreateProgram && (
+          {!firstProgram && entitlements.canCreateProgram ? (
             <Button asChild variant="primary" size="sm">
               <Link href="/merchant/cards/new">
                 <Plus className="h-4 w-4" />
-                <span>{isAr ? "بطاقة جديدة" : "New Card"}</span>
+                <span>{isAr ? "اعمل برنامجك" : "Create Program"}</span>
+              </Link>
+            </Button>
+          ) : (
+            <Button asChild variant="primary" size="sm">
+              <Link href="/merchant/scanner">
+                <QrCode className="h-4 w-4" />
+                <span>{isAr ? "احسب زيارة" : "Record Visit"}</span>
               </Link>
             </Button>
           )}
         </div>
       </div>
+
+      {/* Persistent Ethical Conversion Nudge (only for unpaid or ending-trial merchants) */}
+      <ConversionOfferBanner
+        locale={locale}
+        placement="merchant_home"
+        operational={entitlements.operational}
+        subscriptionStatus={entitlements.status}
+        hasProgram={Boolean(firstProgram)}
+        customersCount={safeTotalCustomers}
+        planPriceEgp={300}
+        trialDaysLeft={trialDaysLeft}
+      />
 
       <ActivationDashboard
         locale={locale}
@@ -301,72 +391,96 @@ export default async function MerchantOverviewPage({
         guidance={guidance}
       />
 
-      {publishedCount === 0 && entitlements.operational && (
-        <Card className="p-6 border-indigo-200 bg-gradient-to-r from-indigo-50/70 to-white flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <Badge variant="indigo">{isAr ? "الخطوة التالية" : "Action Needed"}</Badge>
-            <h2 className="mt-2 text-base font-bold text-slate-900">
-              {isAr ? "انشر بطاقتك الأولى لبدء جمع العملاء" : "Publish your first loyalty card"}
-            </h2>
-            <p className="mt-1 text-xs text-slate-600">
-              {isAr
-                ? "افتح الاستوديو لتخصيص البطاقة ونشر رابط التسجيل ورمز QR."
-                : "Open the Card Studio to finish customizing and generate your public enrollment QR code."}
+      {/* Single Prioritized Next Action Banner (when fully activated) */}
+      {activationSummary.isFullyActivated && (
+        <Card className="p-4 sm:p-5 border-[#6555DC]/20 bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="space-y-0.5">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[#6555DC]">
+              {isAr ? "الخطوة الجاية" : "Next Step"}
             </p>
+            <h2 className="text-base font-bold text-[#171D2B]">{prioritizedNextAction.title}</h2>
+            <p className="text-xs text-[#5C6378]">{prioritizedNextAction.desc}</p>
           </div>
-          <Button asChild variant="primary">
-            <Link href={programs?.[0]?.id ? `/merchant/cards/${programs[0].id}/editor` : "/merchant/cards/new"}>
-              {isAr ? "فتح الاستوديو" : "Open Card Studio"}
-            </Link>
+          <Button asChild variant="primary" size="default" className="shrink-0">
+            <Link href={prioritizedNextAction.href}>{prioritizedNextAction.cta}</Link>
           </Button>
         </Card>
       )}
 
-      {/* Active Loyalty Program Card */}
-      {firstProgram && (
-        <Card className="p-5 border-[#123E5C]/15 bg-white space-y-4">
+      {/* Active Rewards Program Card OR Empty State */}
+      {firstProgram ? (
+        <Card className="p-5 border-[#6555DC]/15 bg-white space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="space-y-1">
               <div className="flex flex-wrap items-center gap-2">
-                <Badge variant={firstProgram.status === "PUBLISHED" ? "success" : "neutral"}>
+                <Badge variant={firstProgram.status === "PUBLISHED" ? "success" : "warning"}>
                   {formatLocalizedProgramStatus(firstProgram.status, locale)}
                 </Badge>
                 <Badge variant="indigo">
                   {isPointsProgram
                     ? isAr
-                      ? "برنامج نقاط"
+                      ? "كل جنيه يجيب نقاط"
                       : "Points Program"
                     : isAr
-                      ? "برنامج زيارات"
+                      ? "كل زيارة تتحسب"
                       : "Visits Program"}
                 </Badge>
               </div>
-              <h2 className="text-base font-bold text-[#142431]">{firstProgram.name}</h2>
-              <p className="text-xs text-[#8196A5]">
-                {isPointsProgram
+              <h2 className="text-base font-bold text-[#171D2B]">{firstProgram.name}</h2>
+              <p className="text-xs text-[#5C6378]">
+                {firstProgram.status === "PAUSED"
                   ? isAr
-                    ? `${firstOffer.pointsPerUnit ?? 1} نقطة لكل ${firstOffer.egpPerPoint ?? 10} ج.م • المكافأة عند ${firstOffer.requiredVisits ?? 100} نقطة (${localizedRewardTitle})`
-                    : `${firstOffer.pointsPerUnit ?? 1} pt / ${firstOffer.egpPerPoint ?? 10} EGP • Reward at ${firstOffer.requiredVisits ?? 100} pts`
-                  : isAr
-                    ? `أكمل ${firstOffer.requiredVisits ?? 6} زيارات للحصول على ${localizedRewardTitle}`
-                    : `${firstOffer.requiredVisits ?? 6} visits for ${localizedRewardTitle}`}
+                    ? "برنامجك واقف دلوقتي."
+                    : "Your program is currently paused."
+                  : isPointsProgram
+                    ? isAr
+                      ? `اجمع ${firstOffer.requiredVisits ?? 100} نقطة وخد ${localizedRewardTitle} (${firstOffer.pointsPerUnit ?? 1} نقطة لكل ${firstOffer.egpPerPoint ?? 10} جنيه)`
+                      : `Collect ${firstOffer.requiredVisits ?? 100} pts for ${localizedRewardTitle}`
+                    : isAr
+                      ? `بعد ${firstOffer.requiredVisits ?? 6} زيارات، ${localizedRewardTitle}`
+                      : `After ${firstOffer.requiredVisits ?? 6} visits, get ${localizedRewardTitle}`}
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <Button asChild variant="outline" size="sm" className="min-h-[40px]">
                 <Link href={`/merchant/cards/${firstProgram.id}/editor`}>
                   <CreditCard className="h-4 w-4" />
-                  <span>{isAr ? "عرض البطاقة" : "View Card"}</span>
+                  <span>
+                    {firstProgram.status === "PAUSED"
+                      ? isAr
+                        ? "شغّله تاني"
+                        : "Resume Program"
+                      : isAr
+                        ? "عدّل الكارت"
+                        : "Edit Card"}
+                  </span>
                 </Link>
               </Button>
               <Button asChild variant="primary" size="sm" className="min-h-[40px]">
                 <Link href="/merchant/qr-studio">
                   <QrCode className="h-4 w-4" />
-                  <span>{isAr ? "دعوة العملاء (QR)" : "Smart QR"}</span>
+                  <span>{isAr ? "اعرض كود الاشتراك" : "Show Join QR"}</span>
                 </Link>
               </Button>
             </div>
           </div>
+        </Card>
+      ) : (
+        <Card className="p-6 border-[#6555DC]/20 bg-white text-center space-y-3">
+          <h2 className="text-base font-bold text-[#171D2B]">
+            {isAr ? "لسه معملتش برنامج مكافآت." : "You haven't created a rewards program yet."}
+          </h2>
+          <p className="text-xs text-[#5C6378] max-w-md mx-auto">
+            {isAr
+              ? "ابدأ بحاجة بسيطة تخلي زباينك عندهم سبب يرجعوا."
+              : "Start with something simple that gives customers a reason to come back."}
+          </p>
+          <Button asChild variant="primary">
+            <Link href="/merchant/cards/new">
+              <Plus className="h-4 w-4" />
+              <span>{isAr ? "اعمل أول برنامج" : "Create First Program"}</span>
+            </Link>
+          </Button>
         </Card>
       )}
 
@@ -377,15 +491,15 @@ export default async function MerchantOverviewPage({
           return (
             <Card key={m.label} className="p-4 sm:p-5">
               <div className="flex items-center justify-between gap-2">
-                <p className="text-xs font-medium text-[#8196A5] truncate">{m.label}</p>
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#123E5C]/8 text-[#123E5C]">
+                <p className="text-xs font-semibold text-[#5C6378] truncate">{m.label}</p>
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#6555DC]/10 text-[#6555DC]">
                   <Icon className="h-4 w-4" />
                 </div>
               </div>
-              <p className="mt-2.5 text-2xl font-bold tracking-tight text-[#142431] tabular-nums">
+              <p className="mt-2.5 text-2xl font-bold tracking-tight text-[#171D2B] tabular-nums">
                 {m.value}
               </p>
-              <p className="mt-1 text-[11px] text-[#8196A5] truncate">{m.sub}</p>
+              <p className="mt-1 text-[11px] text-[#5C6378] truncate">{m.sub}</p>
             </Card>
           );
         })}
@@ -394,19 +508,19 @@ export default async function MerchantOverviewPage({
       {/* Recent Authorized Activity */}
       <Card className="p-5 space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="text-sm font-bold text-[#142431]">
-            {isAr ? "أحدث العمليات" : "Recent Activity"}
+          <h2 className="text-sm font-bold text-[#171D2B]">
+            {isAr ? "حركة زباينك" : "Recent Activity"}
           </h2>
           <Button asChild variant="ghost" size="sm">
-            <Link href="/merchant/visits">{isAr ? "السجل الكامل" : "Full History"}</Link>
+            <Link href="/merchant/visits">{isAr ? "سجل الزيارات" : "Visit History"}</Link>
           </Button>
         </div>
 
         {!recentLedger || recentLedger.length === 0 ? (
-          <p className="text-xs text-[#8196A5]">
+          <p className="text-xs text-[#5C6378]">
             {isAr
-              ? "لا توجد عمليات مسجلة بعد. استخدم السكانر لتسجيل أول زيارة."
-              : "No transactions recorded yet. Open Scanner to record your first visit."}
+              ? "لسه مفيش زيارات اتسجلت. امسح كود أول زبون عشان تبدأ."
+              : "No visits recorded yet. Scan a customer code to get started."}
           </p>
         ) : (
           <div className="divide-y divide-zinc-100">

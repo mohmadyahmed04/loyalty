@@ -226,13 +226,13 @@ export default async function MerchantCustomersPage({
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-            {isAr ? "قاعدة بيانات العملاء (CRM)" : "Customer Database (CRM)"}
+          <h1 className="text-2xl font-bold tracking-tight text-[#171D2B]">
+            {isAr ? "زباينك" : "Your Customers"}
           </h1>
-          <p className="text-sm text-slate-500">
+          <p className="text-sm text-[#5C6378]">
             {isAr
-              ? "إدارة العملاء، الشرائح، الموافقات، وتصدير البيانات المصرح بها."
-              : "Search enrolled members, inspect segments & consent, and export permitted tenant CSV data."}
+              ? "شوف مين اشترك ومين قرب ياخد هديته، وصدّر بيانات زباينك في أي وقت."
+              : "See who joined, who is close to a reward, and export your customer list anytime."}
           </p>
         </div>
 
@@ -264,8 +264,30 @@ export default async function MerchantCustomersPage({
       {/* Mobile-First Compact Customer List */}
       <div className="md:hidden space-y-2.5">
         {paginated.length === 0 ? (
-          <Card className="p-8 text-center text-sm text-slate-500">
-            {isAr ? "لا يوجد عملاء مطابقون للبحث." : "No enrolled customers found."}
+          <Card className="p-8 text-center space-y-3">
+            <p className="text-sm font-semibold text-[#171D2B]">
+              {!rawQ && segmentFilter === "ALL" && consentFilter === "ALL"
+                ? isAr
+                  ? "لسه محدش اشترك."
+                  : "No customers have joined yet."
+                : isAr
+                  ? "مفيش زباين مطابقين للبحث."
+                  : "No matching customers found."}
+            </p>
+            {!rawQ && segmentFilter === "ALL" && consentFilter === "ALL" && (
+              <>
+                <p className="text-xs text-[#5C6378]">
+                  {isAr
+                    ? "شارك الكود مع زباينك وابدأ تجمع أول مشتركين."
+                    : "Share your QR code with customers to enroll your first members."}
+                </p>
+                <Button asChild variant="primary" size="sm">
+                  <Link href="/merchant/qr-studio">
+                    {isAr ? "اعرض كود الاشتراك" : "Show Join QR Code"}
+                  </Link>
+                </Button>
+              </>
+            )}
           </Card>
         ) : (
           paginated.map((row) => {
@@ -311,8 +333,23 @@ export default async function MerchantCustomersPage({
       {/* Desktop Table */}
       <Card className="hidden md:block overflow-x-auto">
         {paginated.length === 0 ? (
-          <div className="p-10 text-center text-sm text-slate-500">
-            {isAr ? "لا يوجد عملاء مطابقون للبحث." : "No enrolled customers found."}
+          <div className="p-10 text-center space-y-3">
+            <p className="text-sm font-semibold text-[#142431]">
+              {!rawQ && segmentFilter === "ALL" && consentFilter === "ALL"
+                ? isAr
+                  ? "لسه مفيش عملاء سجلوا في برنامجك."
+                  : "No customers have joined your program yet."
+                : isAr
+                  ? "لا يوجد عملاء مطابقون للبحث."
+                  : "No matching customers found."}
+            </p>
+            {!rawQ && segmentFilter === "ALL" && consentFilter === "ALL" && (
+              <Button asChild variant="primary" size="sm">
+                <Link href="/merchant/qr-studio">
+                  {isAr ? "نزّل كود انضمام العملاء" : "Download Customer Join QR"}
+                </Link>
+              </Button>
+            )}
           </div>
         ) : (
           <table className="w-full text-start text-xs">

@@ -14,6 +14,11 @@ import {
 import Link from "next/link";
 import type { AppLocale } from "@/config/brand";
 import {
+  formatLocalizedPaymentStatus,
+  formatLocalizedSubscriptionEvent,
+  formatLocalizedSubscriptionStatus,
+} from "@/lib/loyalty/localization";
+import {
   CHURN_REASON_CODES,
   CHURN_REASON_LABELS,
   computeRenewalTimeline,
@@ -250,6 +255,52 @@ export function MerchantSubscriptionClient({
     currentPeriodEndsAt: expiryDate,
   });
 
+  const latestRequest = paymentRequests[0] ?? null;
+  const isInitialPayment =
+    !subscription ||
+    subscription.status === "UNPAID" ||
+    subscription.status === "PENDING_PAYMENT" ||
+    subscription.status === "PENDING_ACTIVATION";
+
+  const paymentStatusState = latestRequest
+    ? latestRequest.status === "APPROVED"
+      ? {
+          badge: formatLocalizedPaymentStatus("APPROVED", locale),
+          variant: "success" as const,
+          title: isAr ? "تم تأكيد الدفع وتفعيل اشتراكك" : "Payment approved",
+          body: isAr
+            ? "اشتراكك نشط وتقدر تنشر برنامجك وتستقبل عملاءك الآن."
+            : "Your subscription is active.",
+        }
+      : latestRequest.status === "REJECTED" || latestRequest.status === "CORRECTION_REQUIRED"
+        ? {
+            badge: formatLocalizedPaymentStatus(latestRequest.status, locale),
+            variant: "danger" as const,
+            title: isAr ? "لم يتم اعتماد الإيصال بعد" : "Receipt needs attention",
+            body:
+              latestRequest.rejection_reason ||
+              latestRequest.correction_note ||
+              (isAr
+                ? "يرجى مراجعة بيانات التحويل ورفع إيصال واضح لإعادة المراجعة."
+                : "Please review your transfer details and submit a clear receipt."),
+          }
+        : {
+            badge: formatLocalizedPaymentStatus(latestRequest.status, locale),
+            variant: "warning" as const,
+            title: isAr ? "طلب الدفع قيد المراجعة اليدوية" : "Payment under manual review",
+            body: isAr
+              ? "يتم التحقق من تحويل InstaPay يدوياً بواسطة الإدارة قبل التفعيل."
+              : "Our team is manually verifying your InstaPay transfer before activation.",
+          }
+    : {
+        badge: formatLocalizedPaymentStatus("AWAITING_PAYMENT", locale),
+        variant: "neutral" as const,
+        title: isAr ? "في انتظار تحويل InstaPay" : "Awaiting InstaPay transfer",
+        body: isAr
+          ? `حوّل ${plan.price_egp} ج.م عبر InstaPay ثم ارفع صورة الإيصال ليتم التفعيل بعد المراجعة اليدوية.`
+          : `Transfer ${plan.price_egp} EGP via InstaPay and upload your receipt for manual verification.`,
+      };
+
   return (
     <div className="space-y-6 max-w-4xl">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -423,8 +474,20 @@ export function MerchantSubscriptionClient({
                   : "danger"
             }
           >
-            {subscription?.status || "PENDING_ACTIVATION"}
+            {formatLocalizedSubscriptionStatus(subscription?.status || "PENDING_ACTIVATION", locale)}
           </Badge>
+        </div>
+
+        {/* Clear 4-State Manual Payment Verification Status */}
+        <div
+          role="status"
+          className="rounded-xl border border-[#E2E8F0] bg-[#F8F9FB] p-3.5 flex flex-wrap items-start justify-between gap-2 text-xs"
+        >
+          <div className="space-y-0.5">
+            <p className="font-bold text-[#142431]">{paymentStatusState.title}</p>
+            <p className="text-[#526575] leading-relaxed">{paymentStatusState.body}</p>
+          </div>
+          <Badge variant={paymentStatusState.variant}>{paymentStatusState.badge}</Badge>
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 border-t border-zinc-100 pt-4 text-sm">
@@ -642,9 +705,17 @@ export function MerchantSubscriptionClient({
               />
             </div>
 
-            <Button type="submit" variant="primary" className="w-full" disabled={submitting}>
+            <Button type="submit" variant="primary" size="lg" className="w-full" disabled={submitting}>
               {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
-              <span>{isAr ? "إرسال إيصال التجديد" : "Submit Renewal Request"}</span>
+              <span>
+                {isInitialPayment
+                  ? isAr
+                    ? "إرسال إيصال الاشتراك للمراجعة"
+                    : "Submit Payment for Review"
+                  : isAr
+                    ? "إرسال إيصال التجديد للمراجعة"
+                    : "Submit Renewal for Review"}
+              </span>
             </Button>
           </form>
         </Card>
@@ -666,15 +737,15 @@ export function MerchantSubscriptionClient({
                     <p className="font-mono font-semibold text-slate-900" dir="ltr">
                       {r.transaction_reference}
                     </p>
-                    <p className="text-slate-400">
+                    <p className="text-[#526575]">
                       {r.expected_amount} {r.currency} • {formatShortDate(r.transfer_date, locale)}
                     </p>
                     {(r.rejection_reason || r.correction_note) && (
                       <p className="text-rose-600 mt-0.5">{r.rejection_reason || r.correction_note}</p>
                     )}
                   </div>
-                  <Badge variant={r.status === "APPROVED" ? "success" : r.status === "REJECTED" ? "danger" : "indigo"}>
-                    {r.status}
+                  <Badge variant={r.status === "APPROVED" ? "success" : r.status === "REJECTED" ? "danger" : "warning"}>
+                    {formatLocalizedPaymentStatus(r.status, locale)}
                   </Badge>
                 </div>
               ))}
@@ -693,10 +764,12 @@ export function MerchantSubscriptionClient({
               {history.map((h) => (
                 <div key={h.id} className="py-2.5 flex items-center justify-between gap-2">
                   <div>
-                    <p className="font-semibold text-slate-900">{h.event_type}</p>
-                    <p className="text-slate-400">{formatDateTime(h.created_at, locale)}</p>
+                    <p className="font-semibold text-slate-900">
+                      {formatLocalizedSubscriptionEvent(h.event_type, locale)}
+                    </p>
+                    <p className="text-[#526575]">{formatDateTime(h.created_at, locale)}</p>
                   </div>
-                  <span className="text-slate-600">{formatShortDate(h.period_ends_at, locale)}</span>
+                  <span className="text-[#526575]">{formatShortDate(h.period_ends_at, locale)}</span>
                 </div>
               ))}
             </div>

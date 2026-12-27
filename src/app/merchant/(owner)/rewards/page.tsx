@@ -27,13 +27,13 @@ export default async function DashboardRewardsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-          {isAr ? "المكافآت" : "Rewards"}
+        <h1 className="text-2xl font-bold tracking-tight text-[#171D2B]">
+          {isAr ? "الهدايا" : "Rewards"}
         </h1>
-        <p className="text-sm text-slate-500">
+        <p className="text-sm text-[#5C6378]">
           {isAr
-            ? "متابعة المكافآت المكتسبة وتواريخ الانتهاء وحالات الاستبدال."
-            : "Track earned customer rewards, expiration dates, and single-use redemptions."}
+            ? "شوف مين قرب ياخد هديته، والهدايا اللي جاهزة أو اتاخدت."
+            : "See earned customer rewards, expiry dates, and what has been claimed."}
         </p>
       </div>
 

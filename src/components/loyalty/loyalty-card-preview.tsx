@@ -3,7 +3,11 @@
 import * as React from "react";
 import { Sparkles, CheckCircle2 } from "lucide-react";
 import type { CardDesignConfig, LoyaltyOfferConfig } from "@/lib/loyalty/types";
-import { formatLocalizedRewardText } from "@/lib/loyalty/localization";
+import {
+  formatGoalGradientMessage,
+  formatLocalizedRewardText,
+} from "@/lib/loyalty/localization";
+import { buildMerchantCardCssVars } from "@/lib/loyalty/brand-themes";
 import { StampIcon } from "./stamp-icon";
 import { cn } from "@/lib/utils";
 
@@ -14,6 +18,10 @@ interface LoyaltyCardPreviewProps {
     "requiredVisits" | "rewardTitle" | "rewardDescription" | "programName"
   >;
   filledStamps: number;
+  programType?: "VISITS" | "POINTS";
+  egpPerPoint?: number;
+  pointsPerUnit?: number;
+  isPreview?: boolean;
   availableRewardsCount?: number;
   justRedeemed?: boolean;
   customerFirstName?: string;
@@ -51,6 +59,10 @@ export function LoyaltyCardPreview({
   design,
   offer,
   filledStamps,
+  programType = "VISITS",
+  egpPerPoint,
+  pointsPerUnit,
+  isPreview = false,
   availableRewardsCount = 0,
   justRedeemed = false,
   customerFirstName,
@@ -60,9 +72,26 @@ export function LoyaltyCardPreview({
   locale = "en",
   className,
 }: LoyaltyCardPreviewProps) {
-  const totalSlots = Math.min(30, Math.max(2, offer.requiredVisits || 8));
-  const clampedFilled = Math.min(totalSlots, Math.max(0, filledStamps));
+  const isPoints = programType === "POINTS";
+  const totalSlots = isPoints
+    ? Math.max(10, offer.requiredVisits || 100)
+    : Math.min(30, Math.max(2, offer.requiredVisits || 8));
+  const clampedFilled = isPoints
+    ? Math.max(0, filledStamps)
+    : Math.min(totalSlots, Math.max(0, filledStamps));
   const remaining = Math.max(0, totalSlots - clampedFilled);
+  const progressPct = Math.min(100, Math.round((clampedFilled / Math.max(1, totalSlots)) * 100));
+  const goalMessage = formatGoalGradientMessage({
+    current: clampedFilled,
+    required: totalSlots,
+    availableRewardsCount,
+    programType,
+    rewardTitle: offer.rewardTitle,
+    locale,
+  });
+  const localizedReward = offer.rewardTitle?.trim()
+    ? formatLocalizedRewardText(offer.rewardTitle, locale)
+    : design.rewardBadgeText || formatLocalizedRewardText(offer.rewardTitle, locale);
 
   const backgroundStyle: React.CSSProperties = design.gradientEnabled
     ? {
@@ -87,16 +116,19 @@ export function LoyaltyCardPreview({
   const isEditorial = design.cardLayout === "editorial_split";
   const isCompactBadge = design.cardLayout === "compact_badge";
 
+  const merchantCssVars = buildMerchantCardCssVars(design);
+
   return (
     <div
       className={cn(
-        "relative overflow-hidden border border-black/10 shadow-xl transition-all duration-300 select-none",
+        "relative overflow-hidden border border-black/10 shadow-[var(--shadow-elevated)] transition-all duration-[280ms] ease-[var(--ease-recall)] select-none animate-recall-fade-up",
         RADIUS_CLASS[design.cardRadius],
         FONT_CLASS[design.fontFamily],
         compact ? "p-4" : "p-5 sm:p-6",
         className,
       )}
       style={{
+        ...merchantCssVars,
         ...backgroundStyle,
         color: design.primaryTextColor,
       }}
@@ -170,18 +202,32 @@ export function LoyaltyCardPreview({
             </div>
           </div>
 
-          <div
-            className="shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold tracking-tight flex items-center gap-1"
-            style={{
-              backgroundColor: `${design.accentColor}1F`,
-              color: design.accentColor,
-              border: `1px solid ${design.accentColor}40`,
-            }}
-          >
-            <StampIcon icon={design.rewardIcon} className="h-3 w-3" />
-            <span>
-              {clampedFilled} / {totalSlots}
-            </span>
+          <div className="flex flex-col items-end gap-1 shrink-0">
+            {isPreview && (
+              <span
+                className="rounded-full px-2 py-0.5 text-[10px] font-bold tracking-tight"
+                style={{
+                  backgroundColor: `${design.primaryTextColor}14`,
+                  color: design.primaryTextColor,
+                }}
+              >
+                {locale === "ar" ? "معاينة" : "Preview"}
+              </span>
+            )}
+            <div
+              className="shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold tracking-tight flex items-center gap-1 tabular-nums"
+              style={{
+                backgroundColor: `${design.accentColor}1F`,
+                color: design.accentColor,
+                border: `1px solid ${design.accentColor}40`,
+              }}
+            >
+              <StampIcon icon={design.rewardIcon} className="h-3 w-3" />
+              <span>
+                {clampedFilled} / {totalSlots}
+                {isPoints ? (locale === "ar" ? " نقطة" : " pts") : ""}
+              </span>
+            </div>
           </div>
         </div>
 
@@ -191,13 +237,13 @@ export function LoyaltyCardPreview({
             <span className="truncate" style={{ color: design.secondaryTextColor }}>
               {customerFirstName
                 ? locale === "ar"
-                  ? `مرحباً، ${customerFirstName}`
+                  ? `أهلاً، ${customerFirstName}`
                   : `Welcome, ${customerFirstName}`
                 : design.welcomeMessage}
             </span>
             {availableRewardsCount > 0 && (
               <span
-                className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold animate-pulse"
+                className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold"
                 style={{
                   backgroundColor: design.accentColor,
                   color: "#FFFFFF",
@@ -205,7 +251,7 @@ export function LoyaltyCardPreview({
               >
                 <Sparkles className="h-3 w-3" />
                 {locale === "ar"
-                  ? `لديك ${availableRewardsCount} مكافأة جاهزة`
+                  ? `عندك ${availableRewardsCount} هدية جاهزة`
                   : `${availableRewardsCount} Reward Ready`}
               </span>
             )}
@@ -225,14 +271,69 @@ export function LoyaltyCardPreview({
             <CheckCircle2 className="h-4 w-4 shrink-0" style={{ color: design.accentColor }} />
             <span>
               {locale === "ar"
-                ? "تم استبدال المكافأة — بدأت دورة أختام جديدة!"
-                : "Reward redeemed — new stamp cycle started!"}
+                ? "مبروك! خدت هديتك وبدأ كارت جديد."
+                : "Reward claimed — new card started!"}
             </span>
           </div>
         )}
 
-        {/* Stamp Grid / Row */}
-        {isMinimalRow ? (
+        {/* Points Progress Block OR Stamp Grid / Row */}
+        {isPoints ? (
+          <div
+            className="rounded-2xl p-4 space-y-2.5"
+            style={{
+              backgroundColor: `${design.primaryTextColor}0A`,
+              border: `1px solid ${design.secondaryTextColor}25`,
+            }}
+          >
+            <div className="flex items-baseline justify-between gap-2">
+              <div>
+                <p
+                  className="text-[11px] font-semibold"
+                  style={{ color: design.secondaryTextColor }}
+                >
+                  {locale === "ar" ? "نقاطك" : "Your Points"}
+                </p>
+                <p
+                  className="text-2xl font-extrabold tabular-nums leading-tight"
+                  style={{ color: design.primaryTextColor }}
+                >
+                  {clampedFilled}{" "}
+                  <span className="text-xs font-semibold" style={{ color: design.secondaryTextColor }}>
+                    / {totalSlots} {locale === "ar" ? "نقطة" : "pts"}
+                  </span>
+                </p>
+              </div>
+              {egpPerPoint && egpPerPoint > 0 && (
+                <span
+                  className="rounded-full px-2.5 py-1 text-[10px] font-semibold"
+                  style={{
+                    backgroundColor: `${design.accentColor}1A`,
+                    color: design.accentColor,
+                  }}
+                >
+                  {locale === "ar"
+                    ? `${pointsPerUnit ?? 1} نقطة / ${egpPerPoint} ج.م`
+                    : `${pointsPerUnit ?? 1} pt / ${egpPerPoint} EGP`}
+                </span>
+              )}
+            </div>
+
+            <div className="h-2.5 w-full overflow-hidden rounded-full bg-black/10">
+              <div
+                className="h-full rounded-full transition-all duration-300"
+                style={{
+                  width: `${Math.max(clampedFilled > 0 ? 4 : 0, progressPct)}%`,
+                  backgroundColor: design.accentColor,
+                }}
+              />
+            </div>
+
+            <p className="text-xs font-semibold" style={{ color: design.primaryTextColor }}>
+              {goalMessage}
+            </p>
+          </div>
+        ) : isMinimalRow ? (
           <div className="flex flex-wrap items-center gap-2 py-1">
             {Array.from({ length: totalSlots }).map((_, idx) => {
               const filled = idx < clampedFilled;
@@ -258,15 +359,15 @@ export function LoyaltyCardPreview({
           >
             <div className="flex items-center justify-between text-xs font-medium mb-2">
               <span style={{ color: design.secondaryTextColor }}>
-                {locale === "ar" ? "تقدم الأختام" : "Stamp progress"}
+                {locale === "ar" ? "زياراتك" : "Your visits"}
               </span>
               <span style={{ color: design.primaryTextColor }}>
                 {remaining === 0
                   ? locale === "ar"
-                    ? "اكتملت البطاقة!"
-                    : "Card complete!"
+                    ? "هديتك جاهزة! 🎁"
+                    : "Reward ready!"
                   : locale === "ar"
-                    ? `متبقي ${remaining}`
+                    ? `فاضلك ${remaining}`
                     : `${remaining} to go`}
               </span>
             </div>
@@ -333,13 +434,13 @@ export function LoyaltyCardPreview({
                 className="text-[11px] uppercase tracking-wider font-semibold"
                 style={{ color: design.secondaryTextColor }}
               >
-                {locale === "ar" ? "المكافأة" : "Reward"}
+                {locale === "ar" ? "هديتك الجاية" : "Next Reward"}
               </p>
               <p
                 className="text-xs font-bold truncate"
                 style={{ color: design.primaryTextColor }}
               >
-                {design.rewardBadgeText || formatLocalizedRewardText(offer.rewardTitle, locale)}
+                {localizedReward}
               </p>
             </div>
           </div>
@@ -351,11 +452,15 @@ export function LoyaltyCardPreview({
             >
               {remaining === 0 || availableRewardsCount > 0
                 ? locale === "ar"
-                  ? "جاهزة للاستبدال"
+                  ? "خد هديتك 🎁"
                   : "Ready!"
-                : locale === "ar"
-                  ? `باقي ${remaining}`
-                  : `${remaining} left`}
+                : isPoints
+                  ? locale === "ar"
+                    ? `فاضلك ${remaining} نقطة`
+                    : `${remaining} pts left`
+                  : locale === "ar"
+                    ? `فاضلك ${remaining}`
+                    : `${remaining} left`}
             </span>
           )}
         </div>

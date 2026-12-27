@@ -16,14 +16,14 @@ const plusJakarta = Plus_Jakarta_Sans({
   subsets: ["latin"],
   variable: "--font-plus-jakarta",
   weight: ["400", "500", "600", "700", "800"],
+  preload: false,
   display: "swap",
 });
 
 const inter = Inter({
   subsets: ["latin"],
   variable: "--font-inter",
-  weight: ["400", "500", "600", "700"],
-  preload: false,
+  weight: ["400", "500", "600", "700", "800"],
   display: "swap",
 });
 
@@ -47,6 +47,7 @@ const cairo = Cairo({
   subsets: ["arabic", "latin"],
   variable: "--font-cairo",
   weight: ["400", "500", "600", "700", "800"],
+  preload: false,
   display: "swap",
 });
 
@@ -54,18 +55,17 @@ const ibmPlexArabic = IBM_Plex_Sans_Arabic({
   subsets: ["arabic", "latin"],
   variable: "--font-ibm-plex-arabic",
   weight: ["400", "500", "600", "700"],
-  preload: false,
   display: "swap",
 });
 
 export const metadata: Metadata = {
   metadataBase: new URL(getAppBaseUrl()),
   title: {
-    default: "Recall — خلي عميلك يرجعلك تاني",
-    template: "%s | Recall",
+    default: "RECALL — خلّي زباينك يرجعولك",
+    template: "%s | RECALL",
   },
   description: BRAND_CONFIG.descriptionAr,
-  applicationName: "Recall",
+  applicationName: "RECALL",
   icons: {
     icon: [
       { url: "/brand/favicon.ico", sizes: "any" },
@@ -74,22 +74,22 @@ export const metadata: Metadata = {
     apple: [{ url: "/brand/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
   },
   openGraph: {
-    title: "Recall — خلي عميلك يرجعلك تاني",
+    title: "RECALL — خلّي زباينك يرجعولك",
     description: BRAND_CONFIG.descriptionAr,
-    siteName: "Recall",
+    siteName: "RECALL",
     type: "website",
     images: [
       {
         url: "/brand/og-image.png",
         width: 1200,
         height: 630,
-        alt: "Recall — Every Visit Matters",
+        alt: "RECALL — Less Setup. More Value.",
       },
     ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "Recall — خلي عميلك يرجعلك تاني",
+    title: "RECALL — خلّي زباينك يرجعولك",
     description: BRAND_CONFIG.descriptionAr,
     images: ["/brand/og-image.png"],
   },
@@ -98,7 +98,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#123E5C",
+  themeColor: "#6555DC",
 };
 
 export default async function RootLayout({

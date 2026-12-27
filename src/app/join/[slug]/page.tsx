@@ -43,7 +43,14 @@ export default async function PublicJoinPage({
       enrollmentOpen={Boolean(data.enrollment_open)}
       programStatus={data.program_status}
       initialMode={query.mode === "recover" ? "recover" : "enroll"}
-      organization={data.organization}
+      organization={data.organization as {
+        name: string;
+        category?: string;
+        logo_url: string | null;
+        address: string | null;
+        phone_e164: string | null;
+        preferred_language: "en" | "ar";
+      }}
       version={data.version as {
         program_name: string;
         offer_title: string;

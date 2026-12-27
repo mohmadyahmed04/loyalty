@@ -3,10 +3,11 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Loader2 } from "lucide-react";
+import { Loader2, Sparkles } from "lucide-react";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { getSupabasePublicEnv } from "@/lib/supabase/env";
 import { type AppLocale } from "@/config/brand";
+import { loadPublicCardDraft, type PublicCardDraft } from "@/lib/loyalty/draft-storage";
 import { RecallLogo } from "@/components/brand/recall-logo";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/input";
@@ -24,11 +25,13 @@ export function AuthForm({
   locale,
   nextPath,
   templateSlug,
+  planCode,
 }: {
   mode: "login" | "signup";
   locale: AppLocale;
   nextPath?: string;
   templateSlug?: string;
+  planCode?: string;
 }) {
   const router = useRouter();
   const isAr = locale === "ar";
@@ -39,9 +42,23 @@ export function AuthForm({
   const [password, setPassword] = React.useState("");
   const [confirmPassword, setConfirmPassword] = React.useState("");
   const [acceptTerms, setAcceptTerms] = React.useState(false);
+  const [savedDraft, setSavedDraft] = React.useState<PublicCardDraft | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [infoMessage, setInfoMessage] = React.useState<string | null>(null);
   const [loading, setLoading] = React.useState(false);
+
+  React.useEffect(() => {
+    if (mode !== "signup") return;
+    const draft = loadPublicCardDraft();
+    if (draft) {
+      queueMicrotask(() => {
+        setSavedDraft(draft);
+        if (draft.businessName) {
+          setBusinessName((prev) => prev || draft.businessName);
+        }
+      });
+    }
+  }, [mode]);
 
   const envConfigured = getSupabasePublicEnv().isConfigured;
 
@@ -78,6 +95,8 @@ export function AuthForm({
           body: JSON.stringify({
             fullName: fullName.trim(),
             businessName: businessName.trim(),
+            category: savedDraft?.category ?? "retail_store",
+            planCode: planCode || "starter",
             email: email.trim(),
             phone: phone.trim(),
             password,
@@ -103,9 +122,11 @@ export function AuthForm({
 
         const targetAfterAuth = sanitizeNextPath(
           nextPath,
-          templateSlug
-            ? `/merchant/cards/new?template=${encodeURIComponent(templateSlug)}`
-            : "/merchant",
+          savedDraft
+            ? "/merchant/cards/new?from=designer"
+            : templateSlug
+              ? `/merchant/cards/new?template=${encodeURIComponent(templateSlug)}`
+              : "/merchant",
         );
         router.push(targetAfterAuth);
         router.refresh();
@@ -178,8 +199,19 @@ export function AuthForm({
           </div>
         )}
 
+        {savedDraft && mode === "signup" && (
+          <div className="mt-4 rounded-xl border border-[#123E5C]/20 bg-[#123E5C]/5 p-3 text-xs font-medium text-[#142431] flex items-center gap-2">
+            <Sparkles className="h-4 w-4 shrink-0 text-[#E4AD45]" />
+            <span>
+              {isAr
+                ? `تصميم بطاقة "${savedDraft.businessName}" محفوظ — هيتنقل لحسابك فور التسجيل.`
+                : `Your card design for "${savedDraft.businessName}" is saved and will carry over after signup.`}
+            </span>
+          </div>
+        )}
+
         {error && (
-          <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-medium text-rose-700">
+          <div role="alert" className="mt-4 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-medium text-rose-700">
             {error}
           </div>
         )}
@@ -198,6 +230,7 @@ export function AuthForm({
                 <Input
                   id="fullName"
                   type="text"
+                  autoComplete="name"
                   required
                   minLength={2}
                   placeholder={isAr ? "أحمد محمد" : "Alex Morgan"}
@@ -210,6 +243,7 @@ export function AuthForm({
                 <Input
                   id="businessName"
                   type="text"
+                  autoComplete="organization"
                   required
                   minLength={2}
                   placeholder={isAr ? "كافيه أو متجر..." : "Cairo Coffee"}
@@ -222,6 +256,8 @@ export function AuthForm({
                 <Input
                   id="phone"
                   type="tel"
+                  inputMode="tel"
+                  autoComplete="tel"
                   required
                   dir="ltr"
                   placeholder="01012345678"
@@ -334,7 +370,7 @@ export function AuthForm({
               {isAr ? "لديك حساب بالفعل؟ " : "Already have an account? "}
               <Link
                 href={nextPath ? `/login?next=${encodeURIComponent(nextPath)}` : "/login"}
-                className="font-semibold text-indigo-600 hover:underline"
+                className="font-semibold text-[#123E5C] hover:underline"
               >
                 {isAr ? "سجل الدخول" : "Sign in"}
               </Link>

@@ -923,6 +923,8 @@ export function SmartQrStudio({
         {/* Download / Print Feedback Banner */}
         {actionMessage && (
           <div
+            role="status"
+            aria-live="polite"
             className={cn(
               "rounded-xl border px-3.5 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2",
               actionState === "error"
